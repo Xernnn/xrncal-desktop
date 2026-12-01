@@ -14,7 +14,7 @@ import {
   providerKind,
   type CalendarGroup
 } from '../../lib/account-display'
-import { CustomSelect, TextInput, toast, showFriendlyError } from '../ui'
+import { CustomSelect, TextInput, toast, showFriendlyError, showSyncResult } from '../ui'
 import { CalendarRow, ColorPalette } from './CalendarToggle'
 import ProviderMark from './ProviderMark'
 import type { AccountsPageProps } from './accounts-nav'
@@ -146,7 +146,7 @@ const SyncFooter: React.FC<{
     try {
       const res = await window.xrncal.sync.triggerNow()
       await refresh()
-      if (!res.success && res.message) toast.error(t('accounts.syncFailed'), { description: res.message })
+      showSyncResult(res)
     } catch (err) {
       showFriendlyError(err, t('accounts.syncFailed'))
     } finally {
@@ -202,10 +202,12 @@ export const AccountDetailView: React.FC<AccountsPageProps & { accountId: string
   const syncError = account?.isActive ? status?.accountErrors?.[props.accountId] : undefined
 
   const syncNow = async () => {
+    if (!window.xrncal?.sync) return
     setSyncing(true)
     try {
-      await window.xrncal?.sync?.triggerNow()
+      const res = await window.xrncal.sync.triggerNow()
       await props.refresh()
+      showSyncResult(res)
     } catch (err) {
       showFriendlyError(err, t('accounts.syncFailed'))
     } finally {

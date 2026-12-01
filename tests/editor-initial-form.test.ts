@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { DateTime } from 'luxon'
-import { editorReminders, initialForm, keepDraftPreview, repeatUpdate, textFieldUpdate } from '../src/renderer/src/editor/EventEditorDialog'
+import {
+  editorReminders,
+  initialForm,
+  keepDraftPreview,
+  repeatRule,
+  repeatUpdate,
+  textFieldUpdate
+} from '../src/renderer/src/editor/EventEditorDialog'
 import type { Calendar, CalendarEvent, ExpandedOccurrence } from '../src/shared/event-model'
 
 const calendar = (id: string, extra: Partial<Calendar> = {}): Calendar => ({
@@ -241,6 +248,120 @@ describe('what a save sends for the repeat rule', () => {
   it('sends the rule the form built, and none for a lunar anniversary', () => {
     expect(repeatUpdate('FREQ=WEEKLY;BYDAY=MO', 'weekly', 'none')).toBe('FREQ=WEEKLY;BYDAY=MO')
     expect(repeatUpdate(undefined, 'lunar-yearly', 'none')).toBe('')
+  })
+})
+
+/**
+ * A series opened whole (from search, or a copy just made) has its rule read
+ * into the repeat controls, and a save builds the rule again from them.
+ * Rules the controls could not hold were lost on the way: an UNTIL that is a
+ * bare date (what an all-day series from Google or Apple carries) showed no
+ * end date and was dropped, so the series ran forever; "the second Tuesday"
+ * (MONTHLY;BYDAY=2TU) read as plain monthly and was saved as the start's
+ * date each month; and every UNTIL was rewritten to the end of its day.
+ */
+describe('a repeat rule read into the editor and saved back', () => {
+  const calendars = [calendar('work')]
+  const allDay = (rrule: string) =>
+    event({ allDay: true, tzid: undefined, dtStartUtc: '2026-03-02T00:00:00.000Z', dtEndUtc: '2026-03-02T23:59:59.999Z', rrule })
+  const timed = (rrule: string) => event({ rrule })
+  const open = (evt: CalendarEvent) => initialForm({ event: evt }, calendars, [])
+  /** The rule a save sends with the form as it opened, untouched. */
+  const saved = (evt: CalendarEvent) => {
+    const form = open(evt)
+    return repeatRule(form, form, evt.allDay ? 'utc' : evt.tzid!)
+  }
+  /** A rule as a set of parts, which RFC 5545 does not order. */
+  const partsOf = (rule: string | undefined) => new Set((rule ?? '').split(';'))
+
+  it('reads a bare-date UNTIL as the end date', () => {
+    expect(open(allDay('FREQ=WEEKLY;UNTIL=20260330;BYDAY=MO'))).toMatchObject({
+      recurrencePreset: 'weekly',
+      recurrenceByDay: ['MO'],
+      recurrenceEnd: 'onDate',
+      recurrenceUntil: '2026-03-30'
+    })
+  })
+
+  it('reads an UNTIL with a clock time and no zone as the end date', () => {
+    const form = open(event({ tzid: undefined, rrule: 'FREQ=DAILY;UNTIL=20260310T090000' }))
+    expect(form).toMatchObject({ recurrencePreset: 'daily', recurrenceEnd: 'onDate', recurrenceUntil: '2026-03-10' })
+  })
+
+  it('reads a UTC UNTIL on its date in the event\'s zone', () => {
+    // 20:00Z on the 9th is 03:00 on the 10th in Ho Chi Minh.
+    expect(open(timed('FREQ=DAILY;UNTIL=20260309T200000Z')).recurrenceUntil).toBe('2026-03-10')
+  })
+
+  it('opens a rule on a weekday of the month or year as custom', () => {
+    for (const rule of [
+      'FREQ=MONTHLY;BYDAY=2TU',
+      'FREQ=MONTHLY;BYDAY=-1FR;COUNT=12',
+      'FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2',
+      'FREQ=YEARLY;BYDAY=1MO',
+      // "Every weekday", as some clients write it: the daily control has no days.
+      'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR'
+    ]) {
+      expect(open(timed(rule)), rule).toMatchObject({ recurrencePreset: 'custom', customRrule: rule })
+    }
+  })
+
+  it('still opens a weekly rule on named days in the weekly controls', () => {
+    expect(open(timed('FREQ=WEEKLY;BYDAY=TU,TH')).recurrencePreset).toBe('weekly')
+    expect(open(timed('FREQ=MONTHLY;INTERVAL=3')).recurrencePreset).toBe('monthly')
+  })
+
+  it('saves back what it read, UNTIL as it was written', () => {
+    for (const evt of [
+      allDay('FREQ=WEEKLY;UNTIL=20260330;BYDAY=MO'),
+      allDay('FREQ=DAILY;UNTIL=20260310'),
+      // Google ends a series at its last start: 09:00 in Ho Chi Minh on the 10th.
+      timed('FREQ=DAILY;UNTIL=20260310T020000Z'),
+      timed('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=6'),
+      timed('FREQ=MONTHLY;BYDAY=2TU'),
+      timed('FREQ=YEARLY;BYDAY=1MO;UNTIL=20300101T000000Z')
+    ]) {
+      expect(partsOf(saved(evt)), evt.rrule).toEqual(partsOf(evt.rrule))
+    }
+  })
+
+  it('keeps the UNTIL while its date is left alone, whatever else changed', () => {
+    const form = open(allDay('FREQ=WEEKLY;UNTIL=20260330;BYDAY=MO'))
+    const rule = repeatRule({ ...form, recurrenceInterval: 2, recurrenceByDay: ['MO', 'TH'] }, form, 'utc')
+    expect(rule).toBe('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;UNTIL=20260330')
+  })
+
+  it('writes the end date shown once the start has moved', () => {
+    // 20260310T020000Z is the last 09:00; a 10:00 start that day would fall after it.
+    const form = open(timed('FREQ=DAILY;UNTIL=20260310T020000Z'))
+    expect(repeatRule({ ...form, startTimeStr: '10:00' }, form, 'Asia/Ho_Chi_Minh')).toBe(
+      'FREQ=DAILY;UNTIL=20260310T165959Z'
+    )
+    const allDayForm = open(allDay('FREQ=WEEKLY;UNTIL=20260330;BYDAY=MO'))
+    expect(repeatRule({ ...allDayForm, allDay: false, startTimeStr: '09:00' }, allDayForm, 'utc')).toBe(
+      'FREQ=WEEKLY;BYDAY=MO;UNTIL=20260330T235959Z'
+    )
+  })
+
+  it('ends a series on the new date picked, at the end of that day in its zone', () => {
+    const allDayForm = open(allDay('FREQ=WEEKLY;UNTIL=20260330;BYDAY=MO'))
+    expect(repeatRule({ ...allDayForm, recurrenceUntil: '2026-04-06' }, allDayForm, 'utc')).toBe(
+      'FREQ=WEEKLY;BYDAY=MO;UNTIL=20260406T235959Z'
+    )
+    const timedForm = open(timed('FREQ=DAILY;UNTIL=20260310T020000Z'))
+    expect(repeatRule({ ...timedForm, recurrenceUntil: '2026-03-12' }, timedForm, 'Asia/Ho_Chi_Minh')).toBe(
+      'FREQ=DAILY;UNTIL=20260312T165959Z'
+    )
+  })
+
+  it('ends a new series on the date picked', () => {
+    const form = initialForm({ initialStart: DateTime.fromISO('2026-03-04T09:00:00') }, calendars, [])
+    const rule = repeatRule(
+      { ...form, recurrencePreset: 'weekly', recurrenceByDay: ['WE'], recurrenceEnd: 'onDate', recurrenceUntil: '2026-04-01' },
+      form,
+      'utc'
+    )
+    expect(rule).toBe('FREQ=WEEKLY;BYDAY=WE;UNTIL=20260401T235959Z')
   })
 })
 

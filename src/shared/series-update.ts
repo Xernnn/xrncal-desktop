@@ -76,6 +76,68 @@ export function ruleForMovedStart(rrule: string, from: DateTime, to: DateTime): 
   return changed ? parts.map((p) => `${p.key}=${p.value}`).join(';') : rrule
 }
 
+/**
+ * An occurrence's own text, or undefined where it is the series' - which an
+ * override stores as NULL, so that it follows the series.
+ *
+ * The editor sends the title of every occurrence it saves, and a drag its
+ * notes and place as well, unchanged from the series; and a provider sends an
+ * override whole, the series' text in it. Stored, they held the date to what
+ * the series was called that day: a weekly "Standup" renamed "Daily standup"
+ * later stayed "Standup" on the week that had been moved. '' is text removed
+ * from this occurrence alone, and is the series' only when the series has
+ * none either.
+ */
+export function ownOfSeries(value: string | undefined, seriesValue: string | null | undefined): string | undefined {
+  return value === (seriesValue ?? '') ? undefined : value
+}
+
+/** An occurrence's own colour, or undefined where it is the series' (see ownOfSeries). */
+export function ownColorOfSeries(value: string | undefined, seriesValue: string | null | undefined): string | undefined {
+  return value && value.toLowerCase() !== seriesValue?.toLowerCase() ? value : undefined
+}
+
+const UNTIL = /(^|;)UNTIL=(\d{8})(?:T(\d{6})(Z?))?(?=;|$)/i
+
+/** A rule's UNTIL as written, or undefined when it has none. */
+export function untilOf(rrule: string | null | undefined): string | undefined {
+  return rrule ? UNTIL.exec(rrule)?.[0].replace(/^;/, '').toUpperCase() : undefined
+}
+
+/**
+ * A series' rule once all its dates moved from `from` to `to` (clock readings,
+ * as wallTime gives them, in `fromZone` and `toZone`): its UNTIL as much later
+ * or earlier on the clock, so the series ends on the date it ended on before,
+ * moved like the others. Left where it was, a series moved later lost its
+ * last dates: Google and Thunderbird put UNTIL at the last date's start, so a
+ * daily series of five moved a day later had four, and one moved an hour
+ * later, or to a zone west of its own, lost its last.
+ *
+ * A UTC UNTIL is read on the clock of the zone the series was in and put back
+ * in the one it is in now; a floating one is that clock already; a date moves
+ * by as many days as the start's date did. Only UNTIL changes, by the same
+ * amount whatever the rule: a monthly or yearly series is not counted again in
+ * months or years.
+ */
+export function untilForMovedStart(rrule: string, from: DateTime, to: DateTime, fromZone: string, toZone: string): string {
+  const shiftMs = to.toMillis() - from.toMillis()
+  if (shiftMs === 0 && fromZone === toZone) return rrule
+  const days = Math.round(to.startOf('day').diff(from.startOf('day'), 'days').days)
+  return rrule.replace(UNTIL, (whole, lead: string, date: string, time: string | undefined, z: string) => {
+    if (!time) {
+      const day = DateTime.fromFormat(date, 'yyyyMMdd', { zone: 'utc' }).plus({ days })
+      return day.isValid ? `${lead}UNTIL=${day.toFormat('yyyyMMdd')}` : whole
+    }
+    const stamp = DateTime.fromFormat(`${date}${time}`, 'yyyyMMddHHmmss', { zone: 'utc' })
+    if (!stamp.isValid) return whole
+    if (!z) return `${lead}UNTIL=${stamp.plus({ milliseconds: shiftMs }).toFormat("yyyyMMdd'T'HHmmss")}`
+    const moved = DateTime.fromMillis(wallTime(stamp.toISO()!, fromZone).toMillis() + shiftMs, { zone: 'utc' })
+      .setZone(toZone, { keepLocalTime: true })
+      .toUTC()
+    return moved.isValid ? `${lead}UNTIL=${moved.toFormat("yyyyMMdd'T'HHmmss'Z'")}` : whole
+  })
+}
+
 const DAY_MS = 86_400_000
 
 function ruleParts(rrule: string): Map<string, string> {

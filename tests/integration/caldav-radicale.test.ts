@@ -393,4 +393,104 @@ describe('CalDAV against Radicale', () => {
     }
     expect(methods).toEqual(['PROPFIND'])
   })
+
+  it('puts an event whose file named its zone alone on the server at its real time', async () => {
+    // A VTIMEZONE with a TZID and no STANDARD or DAYLIGHT, as some clients write
+    // one. Radicale itself refuses to store such a block (400, "VTIMEZONE
+    // components must contain a STANDARD or a DAYLIGHT component"), so here it
+    // comes in a file - an invitation, say - imported into a synced calendar.
+    const file = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//another client//EN',
+      'BEGIN:VTIMEZONE',
+      'TZID:Asia/Shanghai',
+      'END:VTIMEZONE',
+      'BEGIN:VEVENT',
+      'UID:name-only-zone@example.org',
+      'DTSTAMP:20261101T000000Z',
+      'DTSTART;TZID=Asia/Shanghai:20261210T180000',
+      'DTEND;TZID=Asia/Shanghai:20261210T200000',
+      'SUMMARY:Dinner in Shanghai',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n')
+    const { registerCalendarIpcHandlers } = await import('../../src/main/ipc/calendar-ipc')
+    registerCalendarIpcHandlers()
+    const imported = (await handlers.get(IPC_CHANNELS.ICS.IMPORT)!({}, FAMILY, file)) as { importedCount: number }
+    expect(imported.importedCount).toBe(1)
+
+    const row = () =>
+      laptop.db
+        .prepare("SELECT dtstart_utc, provider_event_id FROM events WHERE title = 'Dinner in Shanghai'")
+        .get<{ dtstart_utc: string; provider_event_id: string | null }>()!
+    // 18:00 in Shanghai, not 18:00 UTC.
+    expect(row().dtstart_utc).toBe('2026-12-10T10:00:00.000Z')
+
+    expect((await laptop.sync()).pushedCount).toBe(1)
+    const { ics } = await onServer(row().provider_event_id!)
+    expect(ics).toContain('DTSTART;TZID=Asia/Shanghai:20261210T180000')
+    expect(ics).toContain('DTEND;TZID=Asia/Shanghai:20261210T200000')
+    expect(ics.slice(ics.indexOf('BEGIN:VTIMEZONE'), ics.indexOf('END:VTIMEZONE'))).toContain('TZOFFSETTO:+0800')
+
+    // Another computer reads it at the same instant.
+    await desktop.sync()
+    const there = desktop.db
+      .prepare("SELECT dtstart_utc, tzid FROM events WHERE title = 'Dinner in Shanghai'")
+      .get<{ dtstart_utc: string; tzid: string }>()
+    expect(there).toEqual({ dtstart_utc: '2026-12-10T10:00:00.000Z', tzid: 'Asia/Shanghai' })
+  })
+
+  it('renames a week another client moved along with its series, where the week only repeated the series', async () => {
+    // Another client moved one week of a series; the override repeats the series' text, as overrides do.
+    const href = `${FAMILY}choir.ics`
+    const week = (extra: string[]) => [
+      'BEGIN:VEVENT',
+      'UID:choir@example.org',
+      'DTSTAMP:20261101T000000Z',
+      ...extra,
+      'SUMMARY:Choir',
+      'DESCRIPTION:Bring the new scores',
+      'LOCATION:Church hall',
+      'END:VEVENT'
+    ]
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//another client//EN',
+      ...week(['DTSTART:20261202T100000Z', 'DTEND:20261202T110000Z', 'RRULE:FREQ=WEEKLY;COUNT=3']),
+      ...week(['RECURRENCE-ID:20261209T100000Z', 'DTSTART:20261209T120000Z', 'DTEND:20261209T130000Z']),
+      'END:VCALENDAR',
+      ''
+    ].join('\r\n')
+    const put = await dav('PUT', href, ics, { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' })
+    expect(put.status).toBe(201)
+    await laptop.sync()
+    const choir = laptop.db.prepare('SELECT id FROM events WHERE provider_event_id = ?').get<{ id: string }>(href)!.id
+
+    laptop.events.updateRecurringScope({
+      masterEventId: choir,
+      originalStartUtc: '2026-12-02T10:00:00.000Z',
+      scope: 'all',
+      updateInput: { title: 'Choir practice', location: 'Music room' }
+    })
+    expect((await laptop.sync()).pushedCount).toBe(1)
+
+    const weeks = (device: Device) =>
+      device.events
+        .queryEventsByRange([FAMILY], '2026-12-01T00:00:00.000Z', '2026-12-31T00:00:00.000Z')
+        .filter((o) => o.eventId === device.db.prepare('SELECT id FROM events WHERE provider_event_id = ?').get<{ id: string }>(href)!.id)
+        .map((o) => `${o.startUtc.slice(5, 16)} ${o.title} @ ${o.location}`)
+    const expected = ['12-02T10:00 Choir practice @ Music room', '12-09T12:00 Choir practice @ Music room', '12-16T10:00 Choir practice @ Music room']
+    expect(weeks(laptop)).toEqual(expected)
+
+    // The server's copy of the moved week has the new name too, so every device shows it.
+    const stored = (await onServer(href)).ics
+    const override = stored.slice(stored.indexOf('RECURRENCE-ID'))
+    expect(override).toContain('SUMMARY:Choir practice')
+    expect(override).toContain('LOCATION:Music room')
+    expect(override).toContain('DESCRIPTION:Bring the new scores')
+    await desktop.sync()
+    expect(weeks(desktop)).toEqual(expected)
+  })
 })

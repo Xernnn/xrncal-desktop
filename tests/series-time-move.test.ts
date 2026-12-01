@@ -217,3 +217,129 @@ describe('occurrenceShift', () => {
     expect(hours(occurrenceShift(weekdays, weekdays, at('2026-10-05T09:00'), at('2026-10-07T10:00')))).toBe(1)
   })
 })
+
+/**
+ * A series that ends on a date (UNTIL), moved by "all events". The rule's end
+ * stayed where it was, so a series moved later lost its last dates: Google and
+ * Thunderbird put UNTIL at the last date's start, and a daily series of five
+ * moved a day later had four. Its end now moves with it, as far on the clock,
+ * unless the save picked an end of its own.
+ */
+describe('a series with an end date, moved', () => {
+  let repo: EventsRepo
+  let cal: string
+
+  beforeEach(() => {
+    const db = createSqliteDriver(':memory:')
+    runMigrations(db)
+    seedDefaultData(db)
+    repo = new EventsRepo(db)
+    cal = new CalendarsRepo(db).createCalendar({ name: 'Work', color: '#8b5cf6' }).id
+  })
+
+  const dates = (zone = 'utc', format = 'dd HH:mm'): string[] =>
+    repo
+      .queryEventsByRange([cal], '2026-09-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z')
+      .map((o) => DateTime.fromISO(o.startUtc, { zone: 'utc' }).setZone(zone).toFormat(format))
+
+  /** "All events" from one occurrence moved from `occurrence` to `to`, as the app sends it (seriesWideUpdate). */
+  const moveAll = (id: string, occurrence: string, to: { dtStartUtc: string; dtEndUtc: string; tzid?: string; rrule?: string }): void => {
+    repo.updateRecurringScope({
+      masterEventId: id,
+      originalStartUtc: occurrence,
+      scope: 'all',
+      updateInput: seriesWideUpdate({ title: 'Walk', ...to }, occurrence, repo.getEventById(id)!)
+    })
+  }
+
+  it('a day later, a daily series of five still has five', () => {
+    const id = repo.createEvent({
+      calendarId: cal,
+      title: 'Walk',
+      dtStartUtc: '2026-10-05T07:00:00.000Z',
+      dtEndUtc: '2026-10-05T08:00:00.000Z',
+      rrule: 'FREQ=DAILY;UNTIL=20261009T070000Z'
+    }).id
+    expect(dates()).toEqual(['05 07:00', '06 07:00', '07 07:00', '08 07:00', '09 07:00'])
+
+    moveAll(id, '2026-10-07T07:00:00.000Z', { dtStartUtc: '2026-10-08T07:00:00.000Z', dtEndUtc: '2026-10-08T08:00:00.000Z' })
+
+    expect(dates()).toEqual(['06 07:00', '07 07:00', '08 07:00', '09 07:00', '10 07:00'])
+    expect(repo.getEventById(id)!.event.rrule).toBe('FREQ=DAILY;UNTIL=20261010T070000Z')
+  })
+
+  it('an hour later, keeps its last date across a change of offset', () => {
+    // Mondays at 09:00 New York, ending on the last one's start: 13:00Z in October, 14:00Z after 1 November.
+    const zone = 'America/New_York'
+    const local = (iso: string): string => DateTime.fromISO(iso, { zone }).toUTC().toISO()!
+    const id = repo.createEvent({
+      calendarId: cal,
+      title: 'Walk',
+      dtStartUtc: local('2026-10-26T09:00'),
+      dtEndUtc: local('2026-10-26T09:30'),
+      tzid: zone,
+      rrule: 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20261116T140000Z'
+    }).id
+
+    moveAll(id, local('2026-11-09T09:00'), { dtStartUtc: local('2026-11-09T10:00'), dtEndUtc: local('2026-11-09T10:30'), tzid: zone })
+
+    expect(dates(zone)).toEqual(['26 10:00', '02 10:00', '09 10:00', '16 10:00'])
+  })
+
+  it('to another zone at the same time of day, keeps its last date', () => {
+    // Mondays at 09:00 Berlin (08:00Z in November), then at 09:00 New York (14:00Z).
+    const local = (iso: string, zone: string): string => DateTime.fromISO(iso, { zone }).toUTC().toISO()!
+    const id = repo.createEvent({
+      calendarId: cal,
+      title: 'Walk',
+      dtStartUtc: local('2026-11-02T09:00', 'Europe/Berlin'),
+      dtEndUtc: local('2026-11-02T09:30', 'Europe/Berlin'),
+      tzid: 'Europe/Berlin',
+      rrule: 'FREQ=WEEKLY;UNTIL=20261116T080000Z'
+    }).id
+
+    repo.updateEvent(id, {
+      tzid: 'America/New_York',
+      dtStartUtc: local('2026-11-02T09:00', 'America/New_York'),
+      dtEndUtc: local('2026-11-02T09:30', 'America/New_York')
+    })
+
+    expect(dates('America/New_York')).toEqual(['02 09:00', '09 09:00', '16 09:00'])
+  })
+
+  it('a day later, an all-day series keeps as many days to its end date', () => {
+    const id = repo.createEvent({
+      calendarId: cal,
+      title: 'Walk',
+      dtStartUtc: '2026-10-05T00:00:00.000Z',
+      dtEndUtc: '2026-10-05T23:59:59.999Z',
+      allDay: true,
+      rrule: 'FREQ=DAILY;UNTIL=20261009'
+    }).id
+
+    repo.updateEvent(id, { dtStartUtc: '2026-10-06T00:00:00.000Z', dtEndUtc: '2026-10-06T23:59:59.999Z' })
+
+    expect(dates('utc', 'dd')).toEqual(['06', '07', '08', '09', '10'])
+    expect(repo.getEventById(id)!.event.rrule).toBe('FREQ=DAILY;UNTIL=20261010')
+  })
+
+  it('keeps an end date picked in the same save, and moves one sent back unchanged', () => {
+    const walk = (): string =>
+      repo.createEvent({
+        calendarId: cal,
+        title: 'Walk',
+        dtStartUtc: '2026-10-05T07:00:00.000Z',
+        dtEndUtc: '2026-10-05T08:00:00.000Z',
+        rrule: 'FREQ=DAILY;UNTIL=20261009T070000Z'
+      }).id
+    const later = { dtStartUtc: '2026-10-06T07:00:00.000Z', dtEndUtc: '2026-10-06T08:00:00.000Z' }
+
+    const picked = walk()
+    repo.updateEvent(picked, { ...later, rrule: 'FREQ=DAILY;UNTIL=20261012T070000Z' })
+    expect(repo.getEventById(picked)!.event.rrule).toBe('FREQ=DAILY;UNTIL=20261012T070000Z')
+
+    const resent = walk()
+    repo.updateEvent(resent, { ...later, rrule: 'FREQ=DAILY;INTERVAL=1;UNTIL=20261009T070000Z' })
+    expect(repo.getEventById(resent)!.event.rrule).toBe('FREQ=DAILY;INTERVAL=1;UNTIL=20261010T070000Z')
+  })
+})
