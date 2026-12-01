@@ -49,7 +49,7 @@ import ReminderStack from './components/ReminderStack'
 import AppHeader from './components/shell/AppHeader'
 import AppSidebar from './components/shell/AppSidebar'
 import { useEventDnD } from './dnd/use-event-dnd'
-import { NotionToaster, toast, showFriendlyError, ContextMenu } from './components/ui'
+import { NotionToaster, toast, showFriendlyError, showSyncResult, ContextMenu } from './components/ui'
 import { DisplayPreferencesProvider, displayPreferencesOf } from './context/DisplayPreferencesContext'
 import { SettingsProvider, useSettings, useSettingsState } from './context/SettingsContext'
 import ImportIcsDialog from './components/ImportIcsDialog'
@@ -80,7 +80,7 @@ export const App: React.FC = () => {
 const CalendarApp: React.FC = () => {
   const { t, i18n } = useTranslation()
   const { settings, ready, setSetting, setLanguage } = useSettings()
-  const { themeConfig } = useTheme()
+  const { themeConfig, isDark } = useTheme()
   const displayPreferences = useMemo(() => displayPreferencesOf(settings), [settings])
   const { firstDayOfWeek, dragSnapMinutes, defaultEventMinutes } = displayPreferences
 
@@ -286,7 +286,7 @@ const CalendarApp: React.FC = () => {
     try {
       const res = await window.xrncal.sync.triggerNow()
       await reload()
-      toast.success(t('toast.syncDone'), { description: res.message || undefined })
+      showSyncResult(res, true)
     } catch (err) {
       showFriendlyError(err, t('toast.syncFailed'))
     }
@@ -810,7 +810,7 @@ const CalendarApp: React.FC = () => {
         }}
       />
 
-      <NotionToaster />
+      <NotionToaster dark={isDark} />
     </div>
     </DisplayPreferencesProvider>
   )

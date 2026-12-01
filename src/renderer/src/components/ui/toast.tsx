@@ -2,6 +2,7 @@ import React from 'react'
 import { Toaster as SonnerToaster, toast } from 'sonner'
 import { CheckCircle2, AlertCircle, AlertTriangle, Info } from 'lucide-react'
 import i18n from '../../i18n'
+import type { SyncResult } from '@shared/event-model'
 
 export { toast }
 
@@ -57,6 +58,25 @@ export function showFriendlyError(err: unknown, fallbackTitle?: string) {
 }
 
 /**
+ * What Sync now shows once its round is over, wherever it was pressed: a
+ * failure as an error, with what failed. `confirm` adds a toast when it
+ * worked, for the R key, which has no button of its own to stop spinning.
+ *
+ * Each place read the result its own way: R showed every one as "Sync
+ * complete", "Sync already in progress" and a server's 503 included; an
+ * account's Sync now showed nothing.
+ */
+export function showSyncResult(result: SyncResult, confirm = false): void {
+  if (!result.success) {
+    const title = i18n.t('toast.syncFailed')
+    const description = result.message || i18n.t('friendly.tryAgain')
+    toast.error(title, { description, action: copyAction(`${title}\n${description}`) })
+  } else if (confirm) {
+    toast.success(i18n.t('toast.syncDone'), { description: result.message || undefined })
+  }
+}
+
+/**
  * A "Copy" button for a toast.
  *
  * The description on a failure is often the provider's own message, which is the
@@ -74,11 +94,17 @@ function copyAction(text: string): { label: string; onClick: () => void } {
 }
 
 /**
- * Notion-styled Toaster component
+ * Notion-styled Toaster component.
+ *
+ * `dark` is the theme the app is showing (useTheme's isDark: the setting, or
+ * the system's while it says System). Sonner colours a toast's description
+ * and close button by its own theme, light unless told: in dark mode they
+ * were #3f3f3f text and a white disc on the app's dark surface.
  */
-export const NotionToaster: React.FC = () => {
+export const NotionToaster: React.FC<{ dark: boolean }> = ({ dark }) => {
   return (
     <SonnerToaster
+      theme={dark ? 'dark' : 'light'}
       // Errors and warnings are the only toasts left, and both want to be read
       // rather than glanced at. Top centre is where the eye already is, and it
       // does not sit over the day's last hours the way bottom-right did.

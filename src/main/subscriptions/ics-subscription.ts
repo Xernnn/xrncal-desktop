@@ -177,12 +177,17 @@ export async function refreshSubscription(db: ISqliteDatabase, calendarId: strin
   }
 }
 
+/** What a round of feed refreshes brought in, and which feeds failed and why
+ *  ("Fixtures: The calendar link answered HTTP 404"). */
+export interface FeedsRefreshed {
+  pulledCount: number
+  errorCount: number
+  problems: string[]
+}
+
 /** Refresh every subscription last fetched more than SUBSCRIPTION_REFRESH_MS
  *  ago. Run from the sync loop; one feed failing does not stop the rest. */
-export async function refreshDueSubscriptions(
-  db: ISqliteDatabase,
-  nowMs = Date.now()
-): Promise<{ pulledCount: number; errorCount: number }> {
+export function refreshDueSubscriptions(db: ISqliteDatabase, nowMs = Date.now()): Promise<FeedsRefreshed> {
   const due = new CalendarsRepo(db)
     .listCalendars()
     .filter(
@@ -190,10 +195,23 @@ export async function refreshDueSubscriptions(
         c.subscriptionUrl &&
         (!c.subscriptionRefreshedAt || nowMs - Date.parse(c.subscriptionRefreshedAt) >= SUBSCRIPTION_REFRESH_MS)
     )
+  return refreshFeeds(db, due, nowMs)
+}
 
+/** Refresh every subscription, due or not: for a sync the user asked for. */
+export function refreshAllSubscriptions(db: ISqliteDatabase, nowMs = Date.now()): Promise<FeedsRefreshed> {
+  return refreshFeeds(
+    db,
+    new CalendarsRepo(db).listCalendars().filter((c) => c.subscriptionUrl),
+    nowMs
+  )
+}
+
+async function refreshFeeds(db: ISqliteDatabase, feeds: Calendar[], nowMs: number): Promise<FeedsRefreshed> {
   let pulledCount = 0
   let errorCount = 0
-  for (const calendar of due) {
+  const problems: string[] = []
+  for (const calendar of feeds) {
     try {
       pulledCount += await refreshSubscription(db, calendar.id)
     } catch (err) {
@@ -208,7 +226,8 @@ export async function refreshDueSubscriptions(
         calendar.id
       )
       errorCount++
+      problems.push(`${calendar.name}: ${reason}`)
     }
   }
-  return { pulledCount, errorCount }
+  return { pulledCount, errorCount, problems }
 }
