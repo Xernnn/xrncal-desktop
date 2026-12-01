@@ -275,6 +275,21 @@ function reportCappedCalendar(calendarId: string): void {
   )
 }
 
+/**
+ * An occurrence's own text, or undefined where it is the series' - which an
+ * override stores as NULL, so that it follows the series.
+ *
+ * The editor sends the title of every occurrence it saves, and a drag its
+ * notes and place as well, unchanged from the series. Stored, they held the
+ * date to what the series was called that day: a weekly "Standup" renamed
+ * "Daily standup" later stayed "Standup" on the week that had been moved.
+ * '' is text removed from this occurrence alone, and is the series' only when
+ * the series has none either.
+ */
+function ownOfSeries(value: string | undefined, seriesValue: string | undefined): string | undefined {
+  return value === (seriesValue ?? '') ? undefined : value
+}
+
 /** A guest list compared for change: who, in what role, with what answer. */
 function guestListKey(attendees: readonly Attendee[] | undefined): string {
   return JSON.stringify(
@@ -847,6 +862,13 @@ export class EventsRepo {
 
     const id = existing?.id || `ex_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     const isCancelled = exception.isCancelled ? 1 : 0
+    // Text and a colour the series has as well are the series': stored, they
+    // held the occurrence to what the series was that day (see ownOfSeries).
+    const series = master.event
+    const title = ownOfSeries(exception.title, series.title)
+    const notes = ownOfSeries(exception.notes, series.notes)
+    const location = ownOfSeries(exception.location, series.location)
+    const color = exception.color && exception.color.toLowerCase() !== series.color?.toLowerCase() ? exception.color : undefined
 
     if (existing) {
       this.db
@@ -859,14 +881,14 @@ export class EventsRepo {
         )
         .run(
           isCancelled,
-          exception.title || null,
-          exception.notes ?? null,
-          exception.location ?? null,
+          title || null,
+          notes ?? null,
+          location ?? null,
           exception.dtStartUtc || null,
           exception.dtEndUtc || null,
           exception.tzid || null,
           exception.allDay === undefined ? null : exception.allDay ? 1 : 0,
-          exception.color || null,
+          color || null,
           now,
           id
         )
@@ -884,14 +906,14 @@ export class EventsRepo {
           exception.masterEventId,
           exception.originalStartUtc,
           isCancelled,
-          exception.title || null,
-          exception.notes ?? null,
-          exception.location ?? null,
+          title || null,
+          notes ?? null,
+          location ?? null,
           exception.dtStartUtc || null,
           exception.dtEndUtc || null,
           exception.tzid || null,
           exception.allDay === undefined ? null : exception.allDay ? 1 : 0,
-          exception.color || null,
+          color || null,
           now,
           now
         )
@@ -1834,23 +1856,27 @@ export class EventsRepo {
       ) {
         this.updateEvent(input.masterEventId, { attendees: input.updateInput.attendees })
       }
-      // The editor leaves out a text field that was empty when it opened and
-      // still is; on an occurrence that had it removed, that is still removed.
+      // What a save leaves out, the occurrence keeps as it was: the editor
+      // leaves out a text field that was empty when it opened and still is (on
+      // an occurrence that had it removed, it stays removed), and a drag sends
+      // no colour, which used to clear the occurrence's own.
       const own = master.exceptions.find((ex) => ex.originalStartUtc === input.originalStartUtc)
+      const update = input.updateInput
       this.upsertException({
         masterEventId: input.masterEventId,
         originalStartUtc: input.originalStartUtc,
         isCancelled: false,
-        title: input.updateInput.title,
-        notes: input.updateInput.notes ?? own?.notes,
-        location: input.updateInput.location ?? own?.location,
-        dtStartUtc: input.updateInput.dtStartUtc,
-        dtEndUtc: input.updateInput.dtEndUtc,
-        tzid: input.updateInput.tzid,
+        title: update.title ?? own?.title,
+        notes: update.notes ?? own?.notes,
+        location: update.location ?? own?.location,
+        dtStartUtc: update.dtStartUtc ?? own?.dtStartUtc,
+        dtEndUtc: update.dtEndUtc ?? own?.dtEndUtc,
+        tzid: update.tzid ?? own?.tzid,
         // Dropping one occurrence of an all-day series onto the time grid (or
         // vice versa) changes only that occurrence's all-day-ness.
-        allDay: input.updateInput.allDay,
-        color: input.updateInput.color
+        allDay: update.allDay ?? own?.allDay,
+        // '' takes the occurrence's own colour off.
+        color: update.color !== undefined ? update.color || undefined : own?.color
       })
       return true
     }
