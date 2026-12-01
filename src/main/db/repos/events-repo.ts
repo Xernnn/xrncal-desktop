@@ -29,6 +29,8 @@ import { CALENDAR_MAX_OCCURRENCES, calendarExpansionBudget, type ExpansionBudget
 import {
   namedDays,
   occurrenceShift,
+  ownColorOfSeries,
+  ownOfSeries,
   ruleForMovedStart,
   seriesZone,
   untilForMovedStart,
@@ -281,21 +283,6 @@ function reportCappedCalendar(calendarId: string): void {
     'warn',
     `Calendar ${calendarId} has more than ${CALENDAR_MAX_OCCURRENCES} repeating dates in one view; the rest of its series are not shown`
   )
-}
-
-/**
- * An occurrence's own text, or undefined where it is the series' - which an
- * override stores as NULL, so that it follows the series.
- *
- * The editor sends the title of every occurrence it saves, and a drag its
- * notes and place as well, unchanged from the series. Stored, they held the
- * date to what the series was called that day: a weekly "Standup" renamed
- * "Daily standup" later stayed "Standup" on the week that had been moved.
- * '' is text removed from this occurrence alone, and is the series' only when
- * the series has none either.
- */
-function ownOfSeries(value: string | undefined, seriesValue: string | undefined): string | undefined {
-  return value === (seriesValue ?? '') ? undefined : value
 }
 
 /** A guest list compared for change: who, in what role, with what answer. */
@@ -881,7 +868,7 @@ export class EventsRepo {
     const title = ownOfSeries(exception.title, series.title)
     const notes = ownOfSeries(exception.notes, series.notes)
     const location = ownOfSeries(exception.location, series.location)
-    const color = exception.color && exception.color.toLowerCase() !== series.color?.toLowerCase() ? exception.color : undefined
+    const color = ownColorOfSeries(exception.color, series.color)
 
     if (existing) {
       this.db
@@ -1233,8 +1220,10 @@ export class EventsRepo {
    */
   applyPulledOverrides(masterEventId: string, overrides: readonly PulledOccurrenceOverride[], now = new Date().toISOString()): number {
     const master = this.db
-      .prepare('SELECT dirty, has_conflict FROM events WHERE id = ?')
-      .get<{ dirty: number; has_conflict: number }>(masterEventId)
+      .prepare('SELECT title, notes, location, dirty, has_conflict FROM events WHERE id = ?')
+      .get<{ title: string; notes: string | null; location: string | null; dirty: number; has_conflict: number }>(
+        masterEventId
+      )
     if (!master || master.dirty === 1 || master.has_conflict === 1) return 0
 
     const existing = new Map(
@@ -1247,11 +1236,12 @@ export class EventsRepo {
 
     this.db.transaction(() => {
       for (const o of overrides) {
+        // What only repeats the series is the series' (see ownOfSeries).
         const values = {
           is_cancelled: o.isCancelled ? 1 : 0,
-          title: o.title ?? null,
-          notes: o.notes ?? null,
-          location: o.location ?? null,
+          title: ownOfSeries(o.title, master.title) ?? null,
+          notes: ownOfSeries(o.notes, master.notes) ?? null,
+          location: ownOfSeries(o.location, master.location) ?? null,
           dtstart_utc: o.dtStartUtc ?? null,
           dtend_utc: o.dtEndUtc ?? null,
           tzid: o.tzid ?? null,
