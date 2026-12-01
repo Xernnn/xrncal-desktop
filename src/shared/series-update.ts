@@ -76,6 +76,27 @@ export function ruleForMovedStart(rrule: string, from: DateTime, to: DateTime): 
   return changed ? parts.map((p) => `${p.key}=${p.value}`).join(';') : rrule
 }
 
+/**
+ * An occurrence's own text, or undefined where it is the series' - which an
+ * override stores as NULL, so that it follows the series.
+ *
+ * The editor sends the title of every occurrence it saves, and a drag its
+ * notes and place as well, unchanged from the series; and a provider sends an
+ * override whole, the series' text in it. Stored, they held the date to what
+ * the series was called that day: a weekly "Standup" renamed "Daily standup"
+ * later stayed "Standup" on the week that had been moved. '' is text removed
+ * from this occurrence alone, and is the series' only when the series has
+ * none either.
+ */
+export function ownOfSeries(value: string | undefined, seriesValue: string | null | undefined): string | undefined {
+  return value === (seriesValue ?? '') ? undefined : value
+}
+
+/** An occurrence's own colour, or undefined where it is the series' (see ownOfSeries). */
+export function ownColorOfSeries(value: string | undefined, seriesValue: string | null | undefined): string | undefined {
+  return value && value.toLowerCase() !== seriesValue?.toLowerCase() ? value : undefined
+}
+
 const UNTIL = /(^|;)UNTIL=(\d{8})(?:T(\d{6})(Z?))?(?=;|$)/i
 
 /** A rule's UNTIL as written, or undefined when it has none. */

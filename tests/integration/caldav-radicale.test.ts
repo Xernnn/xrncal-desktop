@@ -440,4 +440,57 @@ describe('CalDAV against Radicale', () => {
       .get<{ dtstart_utc: string; tzid: string }>()
     expect(there).toEqual({ dtstart_utc: '2026-12-10T10:00:00.000Z', tzid: 'Asia/Shanghai' })
   })
+
+  it('renames a week another client moved along with its series, where the week only repeated the series', async () => {
+    // Another client moved one week of a series; the override repeats the series' text, as overrides do.
+    const href = `${FAMILY}choir.ics`
+    const week = (extra: string[]) => [
+      'BEGIN:VEVENT',
+      'UID:choir@example.org',
+      'DTSTAMP:20261101T000000Z',
+      ...extra,
+      'SUMMARY:Choir',
+      'DESCRIPTION:Bring the new scores',
+      'LOCATION:Church hall',
+      'END:VEVENT'
+    ]
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//another client//EN',
+      ...week(['DTSTART:20261202T100000Z', 'DTEND:20261202T110000Z', 'RRULE:FREQ=WEEKLY;COUNT=3']),
+      ...week(['RECURRENCE-ID:20261209T100000Z', 'DTSTART:20261209T120000Z', 'DTEND:20261209T130000Z']),
+      'END:VCALENDAR',
+      ''
+    ].join('\r\n')
+    const put = await dav('PUT', href, ics, { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' })
+    expect(put.status).toBe(201)
+    await laptop.sync()
+    const choir = laptop.db.prepare('SELECT id FROM events WHERE provider_event_id = ?').get<{ id: string }>(href)!.id
+
+    laptop.events.updateRecurringScope({
+      masterEventId: choir,
+      originalStartUtc: '2026-12-02T10:00:00.000Z',
+      scope: 'all',
+      updateInput: { title: 'Choir practice', location: 'Music room' }
+    })
+    expect((await laptop.sync()).pushedCount).toBe(1)
+
+    const weeks = (device: Device) =>
+      device.events
+        .queryEventsByRange([FAMILY], '2026-12-01T00:00:00.000Z', '2026-12-31T00:00:00.000Z')
+        .filter((o) => o.eventId === device.db.prepare('SELECT id FROM events WHERE provider_event_id = ?').get<{ id: string }>(href)!.id)
+        .map((o) => `${o.startUtc.slice(5, 16)} ${o.title} @ ${o.location}`)
+    const expected = ['12-02T10:00 Choir practice @ Music room', '12-09T12:00 Choir practice @ Music room', '12-16T10:00 Choir practice @ Music room']
+    expect(weeks(laptop)).toEqual(expected)
+
+    // The server's copy of the moved week has the new name too, so every device shows it.
+    const stored = (await onServer(href)).ics
+    const override = stored.slice(stored.indexOf('RECURRENCE-ID'))
+    expect(override).toContain('SUMMARY:Choir practice')
+    expect(override).toContain('LOCATION:Music room')
+    expect(override).toContain('DESCRIPTION:Bring the new scores')
+    await desktop.sync()
+    expect(weeks(desktop)).toEqual(expected)
+  })
 })
