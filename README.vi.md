@@ -280,7 +280,7 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 - Sửa một lần xuất hiện cũng được đẩy lên đúng
 - Nhắc nhở và danh sách khách đồng bộ hai chiều, màu của lịch CalDAV cũng vậy
 - Trả lời lời mời: Có / Có thể / Không
-- Đăng ký lịch từ bất kỳ liên kết `.ics` / `webcal://`, làm mới mỗi sáu giờ
+- Đăng ký lịch từ bất kỳ liên kết `.ics` / `webcal://`, làm mới mỗi sáu giờ và khi bấm Đồng bộ ngay
 - Poll thích ứng: 20 giây một lần khi cửa sổ đang được dùng, 10 phút một lần khi không
 - Bảng xử lý xung đột 412
 - Sửa sự kiện CalDAV vẫn giữ những gì ứng dụng khác đã lưu

@@ -84,6 +84,8 @@ User saves in the editor (or drags, resizes, deletes)
 
 ```
 SyncWorker: every 20 s while a window has focus, 10 min otherwise
+  (a poll during a round shares it; Sync now and R wait for it, then run their own
+   round, with every subscription, due or not)
   → Google, Graph, CalDAV and due subscriptions run concurrently, each with its own .catch
   → per calendar: replies (rsvp_pending) → dirty pushes → pull
       Google: incremental via syncToken

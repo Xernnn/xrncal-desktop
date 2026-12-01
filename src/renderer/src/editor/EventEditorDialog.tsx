@@ -138,9 +138,39 @@ function parseRruleParts(rrule: string): Record<string, string> {
   return out
 }
 
-/** True when the rrule only uses controls the friendly editor understands (no BYMONTHDAY etc.). */
-function isSimpleRrule(rrule: string): boolean {
-  return rrule.split(';').every((part) => RRULE_KNOWN_KEYS.has(part.split('=')[0]))
+/**
+ * The day an UNTIL ends a series on, as the editor shows it (yyyy-MM-dd), or
+ * '' for one RFC 5545 does not allow. A UTC time falls on its date in the zone
+ * the event is shown in; a bare date - what an all-day series from Google or
+ * Apple ends with - and a clock time with no zone are on their own date.
+ * Only the UTC form was read: a bare date showed no end date, and a save
+ * then dropped it, so the series ran forever.
+ */
+function untilDate(until: string, shownIn: string): string {
+  const match = /^(\d{8})(?:T(\d{6})(Z)?)?$/i.exec(until)
+  if (!match) return ''
+  const [, date, time, utc] = match
+  const day =
+    time && utc
+      ? DateTime.fromFormat(`${date}${time}`, 'yyyyMMddHHmmss', { zone: 'utc' }).setZone(shownIn)
+      : DateTime.fromFormat(date, 'yyyyMMdd', { zone: 'utc' })
+  return day.isValid ? day.toFormat('yyyy-MM-dd') : ''
+}
+
+/**
+ * True when the rule says nothing the friendly controls cannot show, so a save
+ * that builds it again from them gives the same rule. Days (BYDAY) are only
+ * the weekly controls': "the second Tuesday" (MONTHLY;BYDAY=2TU) has no
+ * control, and read as plain monthly it was saved as the start's date each
+ * month. An UNTIL that cannot be read would be dropped.
+ */
+function isSimpleRrule(rrule: string, parts: Record<string, string>): boolean {
+  if (!rrule.split(';').every((part) => RRULE_KNOWN_KEYS.has(part.split('=')[0]))) return false
+  if (parts.BYDAY !== undefined) {
+    const days = parts.BYDAY.split(',')
+    if (parts.FREQ !== 'WEEKLY' || !days.every((d) => (WEEKDAY_CODES as readonly string[]).includes(d))) return false
+  }
+  return parts.UNTIL === undefined || untilDate(parts.UNTIL, 'utc') !== ''
 }
 
 function toggleWeekday(days: string[], code: string): string[] {
@@ -172,6 +202,9 @@ interface EditorForm {
   recurrenceByDay: string[]
   recurrenceEnd: 'never' | 'onDate' | 'afterCount'
   recurrenceUntil: string
+  /** The UNTIL of the rule opened, as written ('' for none): what a save
+   *  writes while the end date shown (recurrenceUntil) is left alone. */
+  storedUntil: string
   recurrenceCount: number
   lunarLeap: boolean
   attendees: Attendee[]
@@ -188,6 +221,7 @@ const NO_RECURRENCE = {
   recurrenceByDay: [] as string[],
   recurrenceEnd: 'never' as const,
   recurrenceUntil: '',
+  storedUntil: '',
   recurrenceCount: 10,
   lunarLeap: false
 }
@@ -284,18 +318,23 @@ export function initialForm(
     if (!evt.rrule) return { ...base, ...NO_RECURRENCE }
 
     const parts = parseRruleParts(evt.rrule)
-    const simple = isSimpleRrule(evt.rrule)
+    const simple = isSimpleRrule(evt.rrule, parts)
     const presetByFreq: Record<string, string> = { DAILY: 'daily', WEEKLY: 'weekly', MONTHLY: 'monthly', YEARLY: 'yearly' }
-    let end: Pick<EditorForm, 'recurrenceEnd' | 'recurrenceUntil' | 'recurrenceCount'> = {
+    let end: Pick<EditorForm, 'recurrenceEnd' | 'recurrenceUntil' | 'storedUntil' | 'recurrenceCount'> = {
       recurrenceEnd: 'never',
       recurrenceUntil: '',
+      storedUntil: '',
       recurrenceCount: 10
     }
     if (parts.UNTIL) {
-      const untilLocal = DateTime.fromFormat(parts.UNTIL, "yyyyMMdd'T'HHmmss'Z'", { zone: 'utc' }).setZone(shownIn)
-      end = { recurrenceEnd: 'onDate', recurrenceUntil: untilLocal.isValid ? untilLocal.toFormat('yyyy-MM-dd') : '', recurrenceCount: 10 }
+      end = { recurrenceEnd: 'onDate', recurrenceUntil: untilDate(parts.UNTIL, shownIn), storedUntil: parts.UNTIL, recurrenceCount: 10 }
     } else if (parts.COUNT) {
-      end = { recurrenceEnd: 'afterCount', recurrenceUntil: '', recurrenceCount: Math.max(1, parseInt(parts.COUNT, 10) || 10) }
+      end = {
+        recurrenceEnd: 'afterCount',
+        recurrenceUntil: '',
+        storedUntil: '',
+        recurrenceCount: Math.max(1, parseInt(parts.COUNT, 10) || 10)
+      }
     }
     return {
       ...base,
@@ -371,6 +410,78 @@ export function repeatUpdate(rule: string | undefined, preset: string, openedPre
   if (preset === 'lunar-yearly') return ''
   if (preset === 'none' && openedPreset !== 'none') return ''
   return rule
+}
+
+const RECURRENCE_FREQ: Record<string, string> = {
+  daily: 'DAILY',
+  weekly: 'WEEKLY',
+  monthly: 'MONTHLY',
+  yearly: 'YEARLY'
+}
+
+/** The repeat controls, and the start they repeat from, as a save reads them. */
+type RepeatControls = Pick<
+  EditorForm,
+  | 'recurrencePreset'
+  | 'customRrule'
+  | 'recurrenceInterval'
+  | 'recurrenceByDay'
+  | 'recurrenceEnd'
+  | 'recurrenceUntil'
+  | 'recurrenceCount'
+  | 'allDay'
+  | 'tzid'
+  | 'startDateStr'
+  | 'startTimeStr'
+>
+
+/**
+ * The rule the repeat controls build, or undefined when they build none (see
+ * repeatUpdate). `opened` is the form as the editor opened, `untilZone` the
+ * zone a picked end date ends in: the series' own, or UTC for an all-day one.
+ *
+ * While the end date and the start are as they opened, the rule's own UNTIL
+ * is saved as it was written. It was rebuilt as the end of the day shown, so
+ * a bare date (an all-day series from Google or Apple) became a UTC time, and
+ * Google's UNTIL at the last start moved to the end of that day. Once the
+ * start has moved, that UNTIL may no longer fall on the day shown - Google's,
+ * at 09:00, is before a 10:00 start that day - so the day shown is written,
+ * as before.
+ */
+export function repeatRule(
+  controls: RepeatControls,
+  opened: RepeatControls & Pick<EditorForm, 'storedUntil'>,
+  untilZone: string
+): string | undefined {
+  if (controls.recurrencePreset === 'custom') return controls.customRrule.trim() || undefined
+  const freq = RECURRENCE_FREQ[controls.recurrencePreset]
+  if (!freq) return undefined
+
+  const keepsUntil =
+    opened.storedUntil !== '' &&
+    controls.recurrenceUntil === opened.recurrenceUntil &&
+    controls.allDay === opened.allDay &&
+    controls.tzid === opened.tzid &&
+    controls.startDateStr === opened.startDateStr &&
+    (controls.allDay || controls.startTimeStr === opened.startTimeStr)
+
+  const parts = [`FREQ=${freq}`]
+  if (controls.recurrenceInterval > 1) parts.push(`INTERVAL=${controls.recurrenceInterval}`)
+  if (controls.recurrencePreset === 'weekly' && controls.recurrenceByDay.length > 0) {
+    parts.push(`BYDAY=${controls.recurrenceByDay.join(',')}`)
+  }
+  if (controls.recurrenceEnd === 'onDate' && controls.recurrenceUntil) {
+    if (keepsUntil) {
+      parts.push(`UNTIL=${opened.storedUntil}`)
+    } else {
+      // The series' last day ends in its own zone; an all-day one's dates are UTC.
+      const untilUtc = DateTime.fromISO(controls.recurrenceUntil, { zone: untilZone }).endOf('day').toUTC()
+      if (untilUtc.isValid) parts.push(`UNTIL=${untilUtc.toFormat("yyyyMMdd'T'HHmmss'Z'")}`)
+    }
+  } else if (controls.recurrenceEnd === 'afterCount' && controls.recurrenceCount > 0) {
+    parts.push(`COUNT=${controls.recurrenceCount}`)
+  }
+  return parts.join(';')
 }
 
 /** The part of the form a typed title can set, and what to put back when the words are deleted. */
@@ -871,33 +982,24 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
   const shownReminders = editorReminders(reminders, reminderKind, reminderDefaults)
   const defaultReminderList = newEventReminders(reminderKind.allDay, selectedCalendar?.defaultReminders, reminderDefaults)
 
-  const RECURRENCE_FREQ: Record<string, string> = {
-    daily: 'DAILY',
-    weekly: 'WEEKLY',
-    monthly: 'MONTHLY',
-    yearly: 'YEARLY'
-  }
-
-  const buildRrule = (): string | undefined => {
-    if (recurrencePreset === 'custom') return customRrule.trim() || undefined
-    const freq = RECURRENCE_FREQ[recurrencePreset]
-    if (!freq) return undefined
-
-    const parts = [`FREQ=${freq}`]
-    if (recurrenceInterval > 1) parts.push(`INTERVAL=${recurrenceInterval}`)
-    if (recurrencePreset === 'weekly' && recurrenceByDay.length > 0) {
-      parts.push(`BYDAY=${recurrenceByDay.join(',')}`)
-    }
-    if (recurrenceEnd === 'onDate' && recurrenceUntil) {
-      // The series' last day ends in its own zone; an all-day one's dates are UTC.
-      const untilZone = allDay || isLunarYearly ? 'utc' : editZone(tzid)
-      const untilUtc = DateTime.fromISO(recurrenceUntil, { zone: untilZone }).endOf('day').toUTC()
-      if (untilUtc.isValid) parts.push(`UNTIL=${untilUtc.toFormat("yyyyMMdd'T'HHmmss'Z'")}`)
-    } else if (recurrenceEnd === 'afterCount' && recurrenceCount > 0) {
-      parts.push(`COUNT=${recurrenceCount}`)
-    }
-    return parts.join(';')
-  }
+  const buildRrule = (): string | undefined =>
+    repeatRule(
+      {
+        recurrencePreset,
+        customRrule,
+        recurrenceInterval,
+        recurrenceByDay,
+        recurrenceEnd,
+        recurrenceUntil,
+        recurrenceCount,
+        allDay,
+        tzid,
+        startDateStr,
+        startTimeStr
+      },
+      initial,
+      allDay || isLunarYearly ? 'utc' : editZone(tzid)
+    )
 
   const lunarSpec: LunarRecurrenceSpec | null = (() => {
     if (!isLunarYearly || !startDateStr) return null
