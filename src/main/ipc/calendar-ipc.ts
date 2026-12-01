@@ -37,7 +37,7 @@ import { describeError } from '../sync/http'
 
 /** Fire-and-forget an immediate push/pull right after a local write, instead of waiting for the next poll. */
 function nudgeSync(): void {
-  getSyncWorker()?.triggerSync().catch(() => {})
+  getSyncWorker()?.syncChange().catch(() => {})
 }
 
 export function registerCalendarIpcHandlers(): void {
