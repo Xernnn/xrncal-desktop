@@ -94,11 +94,17 @@ function copyAction(text: string): { label: string; onClick: () => void } {
 }
 
 /**
- * Notion-styled Toaster component
+ * Notion-styled Toaster component.
+ *
+ * `dark` is the theme the app is showing (useTheme's isDark: the setting, or
+ * the system's while it says System). Sonner colours a toast's description
+ * and close button by its own theme, light unless told: in dark mode they
+ * were #3f3f3f text and a white disc on the app's dark surface.
  */
-export const NotionToaster: React.FC = () => {
+export const NotionToaster: React.FC<{ dark: boolean }> = ({ dark }) => {
   return (
     <SonnerToaster
+      theme={dark ? 'dark' : 'light'}
       // Errors and warnings are the only toasts left, and both want to be read
       // rather than glanced at. Top centre is where the eye already is, and it
       // does not sit over the day's last hours the way bottom-right did.
