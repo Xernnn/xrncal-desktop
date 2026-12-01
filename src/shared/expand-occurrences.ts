@@ -258,11 +258,17 @@ function expandRruleOccurrences(
     // UTC, so UNTIL moves into the same space. Left as it was, a New York series
     // cut at 08:59:59 local (12:59:59Z) still showed its 09:00 that day, and a
     // Ho Chi Minh series ending at its last 09:00 (02:00Z) lost that occurrence.
+    //
+    // A timed series ended with a bare date (which RFC 5545 does not allow, but
+    // some clients write) runs to the end of that day, as the editor shows it
+    // and the phone repeats it; read as that day's midnight, it lost its last.
     const inWallClock = (rule: string): string =>
-      rule.replace(/UNTIL=(\d{8}T\d{6})Z/gi, (whole, stamp: string) => {
-        const until = DateTime.fromFormat(stamp, "yyyyMMdd'T'HHmmss", { zone: 'utc' })
-        return until.isValid ? `UNTIL=${wallStamp(toWallClockUtc(until.setZone(zone)))}` : whole
-      })
+      rule
+        .replace(/UNTIL=(\d{8}T\d{6})Z/gi, (whole, stamp: string) => {
+          const until = DateTime.fromFormat(stamp, "yyyyMMdd'T'HHmmss", { zone: 'utc' })
+          return until.isValid ? `UNTIL=${wallStamp(toWallClockUtc(until.setZone(zone)))}` : whole
+        })
+        .replace(/UNTIL=(\d{8})(?=;|$|\s)/gi, (whole, date: string) => (event.allDay ? whole : `UNTIL=${date}T235959Z`))
 
     const ruleString = inWallClock(
       rrule.includes('DTSTART') ? rrule : `DTSTART:${wallStamp(dtstartWall)}\nRRULE:${rrule}`
