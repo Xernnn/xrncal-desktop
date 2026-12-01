@@ -277,10 +277,13 @@ function expandRruleOccurrences(
 
     // Not rrule's own between(): a rule can cost hours or never finish there.
     const dates = boundedBetween(ruleString, dtstartWall, searchStart, searchEnd, budget).map(fromWallClockUtc)
+    /** The series' dates looked at here, so a changed one is not shown twice below. */
+    const seen = new Set<number>()
 
     for (const occurrenceStart of dates) {
       const originalIso = occurrenceStart.toISO()!
       const originalTimestamp = occurrenceStart.toMillis().toString()
+      seen.add(occurrenceStart.toMillis())
 
       // 1. Check EXDATE
       if (exdateSet.has(originalIso) || exdateSet.has(originalTimestamp)) {
@@ -296,33 +299,8 @@ function expandRruleOccurrences(
         }
 
         // Modified occurrence
-        const effectiveStartIso = exception.dtStartUtc || originalIso
-        const effectiveStart = DateTime.fromISO(effectiveStartIso, { zone: 'utc' })
-        const effectiveEndIso = exception.dtEndUtc || effectiveStart.plus({ milliseconds: durationMillis }).toISO() || ''
-        const effectiveEnd = DateTime.fromISO(effectiveEndIso, { zone: 'utc' })
-
-        if (effectiveStart <= rangeEnd && effectiveEnd >= rangeStart) {
-          results.push({
-            id: `${event.id}_${originalIso}`,
-            eventId: event.id,
-            calendarId: event.calendarId,
-            title: exception.title !== undefined ? exception.title : event.title,
-            notes: exception.notes !== undefined ? exception.notes : event.notes,
-            location: exception.location !== undefined ? exception.location : event.location,
-            startUtc: effectiveStartIso,
-            endUtc: effectiveEndIso,
-            tzid: exception.tzid || event.tzid,
-            // An override may flip all-day-ness for this occurrence alone -
-            // Google and Outlook both allow converting a single occurrence of an
-            // all-day series into a timed one. undefined inherits the master.
-            allDay: exception.allDay !== undefined ? exception.allDay : event.allDay,
-            color: exception.color || event.color,
-            meetingUrl: event.meetingUrl,
-            isRecurring: true,
-            isException: true,
-            originalStartUtc: originalIso
-          })
-        }
+        const changed = changedOccurrence(event, exception, originalIso, durationMillis, rangeStart, rangeEnd)
+        if (changed) results.push(changed)
       } else {
         // Standard recurrence occurrence
         const occurrenceEnd = occurrenceStart.plus({ milliseconds: durationMillis })
@@ -349,6 +327,34 @@ function expandRruleOccurrences(
         }
       }
     }
+
+    // A date changed to another day can land in the range from a date outside
+    // it: Monday's meeting moved to Wednesday, seen in Wednesday's Day view, or
+    // Friday's moved to the next Monday, seen in that week. Expanding the range
+    // never reaches the date it came from, so it showed nowhere - not on its old
+    // day and not on its new one - and its reminder never rang. Each such
+    // change is shown where it is now, if the series still has the date it came
+    // from: not deleted (EXDATE), and one the rule makes (a change left past the
+    // series' end belongs to no date of it).
+    const fromMs = rangeStart.toMillis()
+    const toMs = rangeEnd.toMillis()
+    for (const exception of exceptions) {
+      if (exception.isCancelled || !exception.dtStartUtc) continue
+      // Most changes are nowhere near the range: kept to plain numbers until one is.
+      const startMs = Date.parse(exception.dtStartUtc)
+      const endMs = exception.dtEndUtc ? Date.parse(exception.dtEndUtc) : startMs + durationMillis
+      if (!(startMs <= toMs && endMs >= fromMs)) continue
+      const original = DateTime.fromISO(exception.originalStartUtc, { zone: 'utc' })
+      if (!original.isValid || seen.has(original.toMillis())) continue
+      const originalIso = original.toISO()!
+      if (exdateSet.has(originalIso) || exdateSet.has(String(original.toMillis()))) continue
+      const changed = changedOccurrence(event, exception, originalIso, durationMillis, rangeStart, rangeEnd)
+      if (!changed) continue
+      const at = toWallClockUtc(original.setZone(zone))
+      const madeByRule = boundedBetween(ruleString, dtstartWall, new Date(at.getTime() - 1000), new Date(at.getTime() + 1000), budget)
+        .some((d) => fromWallClockUtc(d).toMillis() === original.toMillis())
+      if (madeByRule) results.push(changed)
+    }
   } catch {
     // Fallback - a rule rrule cannot parse, or one bounded-rrule.ts will not
     // expand (sub-daily, too long): the master instance alone, if it overlaps.
@@ -374,4 +380,40 @@ function expandRruleOccurrences(
   }
 
   return results
+}
+
+/** A changed date of a series where it is now, if that overlaps the range. */
+function changedOccurrence(
+  event: CalendarEvent,
+  exception: EventException,
+  originalIso: string,
+  durationMillis: number,
+  rangeStart: DateTime,
+  rangeEnd: DateTime
+): ExpandedOccurrence | null {
+  const effectiveStartIso = exception.dtStartUtc || originalIso
+  const effectiveStart = DateTime.fromISO(effectiveStartIso, { zone: 'utc' })
+  const effectiveEndIso = exception.dtEndUtc || effectiveStart.plus({ milliseconds: durationMillis }).toISO() || ''
+  const effectiveEnd = DateTime.fromISO(effectiveEndIso, { zone: 'utc' })
+  if (!(effectiveStart <= rangeEnd && effectiveEnd >= rangeStart)) return null
+  return {
+    id: `${event.id}_${originalIso}`,
+    eventId: event.id,
+    calendarId: event.calendarId,
+    title: exception.title !== undefined ? exception.title : event.title,
+    notes: exception.notes !== undefined ? exception.notes : event.notes,
+    location: exception.location !== undefined ? exception.location : event.location,
+    startUtc: effectiveStartIso,
+    endUtc: effectiveEndIso,
+    tzid: exception.tzid || event.tzid,
+    // An override may flip all-day-ness for this occurrence alone -
+    // Google and Outlook both allow converting a single occurrence of an
+    // all-day series into a timed one. undefined inherits the master.
+    allDay: exception.allDay !== undefined ? exception.allDay : event.allDay,
+    color: exception.color || event.color,
+    meetingUrl: event.meetingUrl,
+    isRecurring: true,
+    isException: true,
+    originalStartUtc: originalIso
+  }
 }
