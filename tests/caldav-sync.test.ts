@@ -405,6 +405,53 @@ describe('CalDAV sync', () => {
     }
   })
 
+  /**
+   * What the listing leaves out is deleted here, so only a whole listing may
+   * say so. One cut short after its opening tag (a proxy or a server closing
+   * the answer early) passed the multistatus check, and every event after the
+   * cut was deleted and downloaded again at the next good listing.
+   */
+  it('removes nothing when the listing stops short of its end', async () => {
+    const items = [
+      { name: 'a.ics', uid: 'uid-a', title: 'A', etag: '"a"' },
+      { name: 'b.ics', uid: 'uid-b', title: 'B', etag: '"b"' }
+    ]
+    stubServer(items)
+    await engine.pullCalendarEvents(CAL, CREDS)
+
+    for (const withData of [true, false]) {
+      const whole = multistatus([items[0], { ...items[1], etag: '"b2"' }], withData)
+      const cut = whole.slice(0, whole.indexOf('<D:response>', whole.indexOf('</D:response>')))
+      vi.stubGlobal('fetch', vi.fn(async () => response(207, cut)))
+      // With data: a first sync's download of the whole calendar. Without: the etag listing.
+      if (withData) new SyncStateRepo(db).clearSyncToken(CAL)
+      else new SyncStateRepo(db).saveSyncToken(CAL, 'ctag-1')
+      await expect(engine.pullCalendarEvents(CAL, CREDS)).rejects.toThrow(/multistatus/)
+      expect(rows().map((r) => r.title).sort()).toEqual(['A', 'B'])
+    }
+  })
+
+  /**
+   * A whole-calendar download that lists a resource without its data (a
+   * server that could not read that one) dropped it from what was read, and
+   * then deleted its row as gone from the server.
+   */
+  it('keeps an event the download lists without its data', async () => {
+    const items = [
+      { name: 'a.ics', uid: 'uid-a', title: 'A', etag: '"a"' },
+      { name: 'b.ics', uid: 'uid-b', title: 'B', etag: '"b"' }
+    ]
+    stubServer(items)
+    await engine.pullCalendarEvents(CAL, CREDS)
+
+    const listing = multistatus(items).replace(/<C:calendar-data>[^<]*uid-b[^<]*<\/C:calendar-data>/, '')
+    expect(listing).not.toContain('uid-b')
+    vi.stubGlobal('fetch', vi.fn(async () => response(207, listing)))
+    new SyncStateRepo(db).clearSyncToken(CAL)
+    await engine.pullCalendarEvents(CAL, CREDS)
+    expect(rows().map((r) => r.title).sort()).toEqual(['A', 'B'])
+  })
+
   it('still reads an empty calendar as empty', async () => {
     stubServer([{ name: 'a.ics', uid: 'uid-a', title: 'A', etag: '"a"' }])
     await engine.pullCalendarEvents(CAL, CREDS)
