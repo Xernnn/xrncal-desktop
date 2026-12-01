@@ -21,6 +21,7 @@ import { useDisplayPreferences, HOUR_HEIGHT_BY_SIZE } from '../context/DisplayPr
 import type { EventEditorDraftPreview } from '../editor/EventEditorDialog'
 import { useToday } from '../hooks/use-now'
 import NowLine from '../components/NowLine'
+import { allDayStrip, allDayStripMaxHeight, type AllDayStripMetrics } from '../lib/all-day-strip'
 
 interface DayViewProps {
   anchorDate: DateTime
@@ -44,6 +45,15 @@ interface DayViewProps {
   onDropOnDate?: (e: React.DragEvent, targetDate: DateTime, targetMinutes?: number) => void
   onResizeCommit?: (occ: ExpandedOccurrence, start: DateTime, end: DateTime) => void
   onResizeBusyEnd?: () => void
+}
+
+// The all-day pills keep the height they had when they wrapped freely; a
+// fixed row is what lets the strip be sized in whole rows.
+const DAY_ALL_DAY_PADDING = 6
+const DAY_ALL_DAY_METRICS: AllDayStripMetrics = {
+  rowHeight: 28,
+  rowGap: 4,
+  extra: 2 * DAY_ALL_DAY_PADDING
 }
 
 export const DayView: React.FC<DayViewProps> = ({
@@ -128,6 +138,8 @@ export const DayView: React.FC<DayViewProps> = ({
   const allDayOccurrences = sortOccurrencesWithinDay(
     displayOccurrences.filter((o) => o.allDay && allDayCoversDate(o.startUtc, o.endUtc, dayKey))
   )
+  const allDayArea = allDayStrip(allDayOccurrences.length, DAY_ALL_DAY_METRICS)
+  const allDayMaxHeight = allDayStripMaxHeight(DAY_ALL_DAY_METRICS)
   const timedOccurrences = displayOccurrences.filter((o) => !o.allDay)
   const daySegments = timedOccurrences
     .flatMap((occ) => segmentTimedOccurrence(occ, { first: anchorDate, last: anchorDate }))
@@ -213,10 +225,10 @@ export const DayView: React.FC<DayViewProps> = ({
         <div className="py-2 pr-3 text-right text-[11px] font-medium text-muted select-none">
           {t('list.allDay')}
         </div>
-        {/* Capped and scrollable: a day carrying a dozen all-day entries used to
-            wrap them into a block deep enough to push the hour grid off screen.
-            The scrollbar is hidden (.gc-allday-scroll) so the row keeps the
-            column width the hour gutter below is aligned to. */}
+        {/* One event to a row, every row in full up to ten, then it scrolls: a
+            day carrying a dozen all-day entries must not push the hour grid off
+            screen. It reserves the same scrollbar gutter as the hour grid, so
+            its right edge lines up with the day column below. */}
         <div
           ref={allDayScrollRef}
           onDragOver={(e) => {
@@ -228,27 +240,39 @@ export const DayView: React.FC<DayViewProps> = ({
             const dayStart = anchorDate.startOf('day')
             onSelectSlot?.(dayStart, dayStart, { clientX: e.clientX, allDay: true })
           }}
-          className={`gc-cell gc-allday-scroll flex max-h-[100px] min-h-[2.5rem] min-w-0 cursor-pointer flex-wrap content-start items-start gap-1 overflow-y-auto p-1.5 ${
+          className={`gc-cell gc-allday-scroll min-h-[2.5rem] min-w-0 cursor-pointer overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] ${
             dropTarget?.dateKey === dayKey && dropTarget.hour === undefined ? 'is-drop-target' : ''
           }`}
+          style={{ maxHeight: `${allDayMaxHeight}px` }}
         >
-          {allDayOccurrences.map((occ) => (
-            <EventPill
-              key={occ.id}
-              draggable
-              isDragging={draggedOccurrenceId === occ.id}
-              isSelected={selectedOccurrenceId === occ.id}
-              occurrenceId={occ.id}
-              title={occ.title}
-              color={occ.color}
-              onDragStart={(e) => onDragStart?.(e, occ)}
-              onDragEnd={onDragEnd}
-              onClick={(e) => {
-                e.stopPropagation()
-                onSelectOccurrence?.(occ)
-              }}
-            />
-          ))}
+          <div
+            className="grid grid-cols-1 content-start"
+            style={{
+              gridAutoRows: `${DAY_ALL_DAY_METRICS.rowHeight}px`,
+              rowGap: `${DAY_ALL_DAY_METRICS.rowGap}px`,
+              padding: `${DAY_ALL_DAY_PADDING}px`,
+              height: `${allDayArea.contentHeight}px`
+            }}
+          >
+            {allDayOccurrences.map((occ) => (
+              <EventPill
+                key={occ.id}
+                draggable
+                className="h-full"
+                isDragging={draggedOccurrenceId === occ.id}
+                isSelected={selectedOccurrenceId === occ.id}
+                occurrenceId={occ.id}
+                title={occ.title}
+                color={occ.color}
+                onDragStart={(e) => onDragStart?.(e, occ)}
+                onDragEnd={onDragEnd}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onSelectOccurrence?.(occ)
+                }}
+              />
+            ))}
+          </div>
         </div>
       </div>
 

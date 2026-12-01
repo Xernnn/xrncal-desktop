@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2.0-5865F2?style=flat-square" alt="Version 1.2.0">
+  <img src="https://img.shields.io/badge/version-1.2.3-5865F2?style=flat-square" alt="Version 1.2.3">
   <img src="https://img.shields.io/badge/Windows-10%2F11-1A73E8?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Linux-AppImage-34C77B?style=flat-square" alt="Linux">
   <img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square" alt="Electron">
@@ -143,7 +143,7 @@ The way xrncal looks and behaves follows One Calendar (Code Spark), which has no
 
 ## Install
 
-No release has been published yet: version 1.2.0 is in `package.json`, and the release workflow is ready. Until a release is out, [build it yourself](#build-it-yourself).
+No release has been published yet: version 1.2.3 is in `package.json`, and the release workflow is ready. Until a release is out, [build it yourself](#build-it-yourself).
 
 A release will be at **[Releases](https://github.com/Xernnn/xrncal-desktop/releases/latest)**, with:
 
@@ -256,7 +256,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - Recurring edits: this one / this and future / all; one date of a series, or the rest of it, can move to another calendar
 - Deleting shows an Undo button instead of asking first, and `Ctrl+Z` undoes a move, resize, copy or delete
 - Print the week or month, or save it as a PDF: one A4 page, with the lunar dates
-- Multi-day and all-day events, ISO week numbers; weeks start on Monday, Sunday or Saturday
+- Multi-day and all-day events (Day and Week show up to ten rows of them in full, then scroll), ISO week numbers; weeks start on Monday, Sunday or Saturday
 - A second timezone beside the hours, for cross-border schedules
 
 </td>
