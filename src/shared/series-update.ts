@@ -99,6 +99,26 @@ export function ownColorOfSeries(value: string | undefined, seriesValue: string 
 
 const UNTIL = /(^|;)UNTIL=(\d{8})(?:T(\d{6})(Z?))?(?=;|$)/i
 
+/** A day and a half: past any date's end in any zone, for an UNTIL with no zone of its own. */
+const UNTIL_SLACK_MS = 38 * 3_600_000
+
+/**
+ * The last moment a series can have a date at, by its UNTIL; null when it runs
+ * on or ends with a COUNT. A UTC UNTIL is that instant. An all-day series'
+ * dates are UTC midnights, so its bare-date UNTIL is that date's. Any other
+ * form has no zone to read it in, and is given the most it could mean.
+ */
+export function seriesEndMs(rrule: string, allDay: boolean): number | null {
+  const m = /UNTIL=(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/i.exec(rrule)
+  if (!m) return null
+  const [, y, mo, d, h, mi, sec, utc] = m
+  const at = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h ?? 0), Number(mi ?? 0), Number(sec ?? 0))
+  if (Number.isNaN(at)) return null
+  if (utc) return at
+  if (h === undefined) return allDay ? at : at + 86_400_000 + UNTIL_SLACK_MS
+  return at + UNTIL_SLACK_MS
+}
+
 /** A rule's UNTIL as written, or undefined when it has none. */
 export function untilOf(rrule: string | null | undefined): string | undefined {
   return rrule ? UNTIL.exec(rrule)?.[0].replace(/^;/, '').toUpperCase() : undefined
