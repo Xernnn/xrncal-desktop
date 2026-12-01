@@ -137,7 +137,7 @@ The way xrncal looks and behaves follows One Calendar (Code Spark), which has no
 </tr>
 </table>
 
-<sub>Made-up accounts and events, captured from the 0.2.0 code.</sub>
+<sub>Made-up accounts and events, captured from the 1.2.3 code.</sub>
 
 ---
 
