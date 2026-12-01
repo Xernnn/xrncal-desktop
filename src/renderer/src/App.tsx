@@ -80,7 +80,7 @@ export const App: React.FC = () => {
 const CalendarApp: React.FC = () => {
   const { t, i18n } = useTranslation()
   const { settings, ready, setSetting, setLanguage } = useSettings()
-  const { themeConfig } = useTheme()
+  const { themeConfig, isDark } = useTheme()
   const displayPreferences = useMemo(() => displayPreferencesOf(settings), [settings])
   const { firstDayOfWeek, dragSnapMinutes, defaultEventMinutes } = displayPreferences
 
@@ -810,7 +810,7 @@ const CalendarApp: React.FC = () => {
         }}
       />
 
-      <NotionToaster />
+      <NotionToaster dark={isDark} />
     </div>
     </DisplayPreferencesProvider>
   )
