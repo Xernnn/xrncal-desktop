@@ -82,6 +82,19 @@ describe('a series cut with UNTIL', () => {
     const utc = series('2026-07-06T09:00', 'utc', 'FREQ=DAILY;UNTIL=20260709T090000Z', 'UTC')
     expect(shown(utc, 'utc', '2026-07-01T00:00:00Z', '2026-07-20T00:00:00Z')).toHaveLength(4)
   })
+
+  // RFC 5545 wants a UTC time here, but some clients end a timed series with
+  // a bare date. Read as that day's midnight, its last day went missing,
+  // while the editor shows it as the end date and the phone shows that day.
+  it('ends on the day a bare-date UNTIL names, that day included', () => {
+    const event = series('2026-07-06T09:00', 'Australia/Sydney', 'FREQ=DAILY;UNTIL=20260709')
+    expect(shown(event, 'Australia/Sydney', '2026-07-01T00:00:00Z', '2026-07-20T00:00:00Z')).toEqual([
+      '2026-07-06 09:00',
+      '2026-07-07 09:00',
+      '2026-07-08 09:00',
+      '2026-07-09 09:00'
+    ])
+  })
 })
 
 describe('"this and following" in a zone', () => {
