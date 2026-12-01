@@ -14,6 +14,7 @@ import { removeCalendar } from '../db/repos/remove-calendar'
 import type { Attendee, AttendeeResponseStatus, SyncResult } from '@shared/event-model'
 import { markSelfAttendee } from '@shared/event-model'
 import { mergePulledReminders, parseRemindersJson, serializeReminders } from '@shared/reminders'
+import { ownOfSeries } from '@shared/series-update'
 
 /**
  * Changed resources fetched by name (calendar-multiget) up to this many; past
@@ -367,7 +368,7 @@ export class CalDavSyncEngine {
             selfEmail,
             now
           )
-          this.pullOccurrenceExceptions(parsed.exceptions, idByUid, now)
+          this.pullOccurrenceExceptions(parsed.exceptions, parsed.events, idByUid, now)
         } catch {
           // An item that will not parse is skipped; the rest of the calendar still syncs.
           unreadable++
@@ -568,6 +569,7 @@ export class CalDavSyncEngine {
    */
   private pullOccurrenceExceptions(
     exceptions: ReturnType<typeof parseIcsContent>['exceptions'],
+    masters: ReturnType<typeof parseIcsContent>['events'],
     idByUid: Map<string, string>,
     now: string
   ): void {
@@ -578,14 +580,18 @@ export class CalDavSyncEngine {
       if (!masterId) continue
       if (!listed.has(masterId)) listed.set(masterId, new Set())
       listed.get(masterId)!.add(exc.originalStartUtc)
-      // An override is a whole event: one without the DESCRIPTION or LOCATION
-      // its series has has none ('', removed from that occurrence alone).
-      // Stored as NULL, it took the series' text back on every pull.
-      const series = this.db
-        .prepare('SELECT notes, location FROM events WHERE id = ?')
-        .get<{ notes: string | null; location: string | null }>(masterId)
-      const own = (text: string | undefined, seriesText: string | null | undefined): string | null =>
-        text || (seriesText ? '' : null)
+      // An override is a whole event, so it carries the series' text. What it
+      // only repeats is the series' (NULL), as an edit here stores it
+      // (ownOfSeries): stored as the override's own, it held the moved week to
+      // the series' text of that day, and a rename here skipped it - in what
+      // was sent back to the server too. One without the DESCRIPTION or
+      // LOCATION its series has has none ('', removed from that occurrence
+      // alone); stored as NULL, it took the series' text back on every pull.
+      // The series is the server's, in the same resource: one with an edit
+      // here still to send is not what the override was written against.
+      const series = masters.find((m) => m.uid === exc.masterUid)
+      const own = (text: string | undefined, seriesText: string | undefined): string | null =>
+        ownOfSeries(text ?? '', seriesText) ?? null
 
       this.db
         .prepare(
@@ -612,7 +618,7 @@ export class CalDavSyncEngine {
           masterId,
           exc.originalStartUtc,
           exc.isCancelled ? 1 : 0,
-          exc.title || null,
+          ownOfSeries(exc.title, series?.title) || null,
           exc.isCancelled ? null : own(exc.notes, series?.notes),
           exc.isCancelled ? null : own(exc.location, series?.location),
           exc.dtStartUtc || null,

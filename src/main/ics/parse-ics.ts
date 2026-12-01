@@ -24,11 +24,12 @@ interface ParsedIcsData {
 }
 
 /** What `icalTimeToIso()` reads of an ICAL.Time. `timezone` is the TZID
- *  ical.js keeps when it could not resolve the zone, which its types omit. */
+ *  ical.js keeps when it could not resolve the zone, which its types omit;
+ *  `zone.component` is the VTIMEZONE a zone was read from, if any. */
 interface IcalTimeParts {
   isDate?: boolean
   timezone?: string
-  zone?: { tzid: string }
+  zone?: { tzid: string; component?: ICAL.Component | null }
   year: number
   month: number
   day: number
@@ -36,6 +37,39 @@ interface IcalTimeParts {
   minute: number
   second: number
   toJSDate(): Date
+}
+
+/** A VTIMEZONE with no STANDARD or DAYLIGHT in it: a name, and nothing about its offsets. */
+export function hasNoRules(vtimezone: ICAL.Component): boolean {
+  return !vtimezone.getFirstSubcomponent('standard') && !vtimezone.getFirstSubcomponent('daylight')
+}
+
+/**
+ * The instant of a date-time whose zone the file does not define - the
+ * VTIMEZONE was left out, or holds no rules - or undefined for any other,
+ * which ical.js reads right.
+ *
+ * Without the block, ical.js keeps the name aside and reads the time as
+ * floating: in this machine's zone, so 09:00 New York came out as 09:00 here.
+ * A block with no rules it reads as UTC, so 18:00 Shanghai was stored as
+ * 18:00Z. Neither says more than the name, and an IANA name is enough, as
+ * Luxon knows it. Any other name is read as if the block were left out, in
+ * this machine's zone, which is where a series in such a zone repeats
+ * (seriesZone).
+ */
+export function unreadZoneInstant(time: IcalTimeParts): DateTime | undefined {
+  if (time.isDate) return undefined
+  const missing = Boolean(time.timezone) && time.zone?.tzid === 'floating'
+  const empty = !missing && Boolean(time.zone?.component) && hasNoRules(time.zone!.component!)
+  if (!missing && !empty) return undefined
+  const name = missing ? time.timezone! : time.zone!.tzid
+  const fields = { year: time.year, month: time.month, day: time.day, hour: time.hour, minute: time.minute, second: time.second }
+  if (IANAZone.isValidZone(name)) {
+    const zoned = DateTime.fromObject(fields, { zone: name })
+    if (zoned.isValid) return zoned
+  }
+  // ical.js reads a missing zone so already; a rule-less one it would read as UTC.
+  return empty ? DateTime.fromObject(fields, { zone: 'local' }) : undefined
 }
 
 /**
@@ -56,16 +90,8 @@ function icalTimeToIso(time: IcalTimeParts | null | undefined): { iso: string; a
   const pad = (n: number, width = 2): string => String(n).padStart(width, '0')
   if (allDay) return { iso: `${pad(time.year, 4)}-${pad(time.month)}-${pad(time.day)}T00:00:00.000Z`, allDay, tzid }
 
-  // A TZID whose VTIMEZONE the file left out stays unresolved, and ical.js then
-  // reads the time as floating - in this machine's zone, so 09:00 New York came
-  // out as 09:00 here. An IANA name can still be resolved without the block.
-  if (time.timezone && time.zone?.tzid === 'floating' && IANAZone.isValidZone(time.timezone)) {
-    const zoned = DateTime.fromObject(
-      { year: time.year, month: time.month, day: time.day, hour: time.hour, minute: time.minute, second: time.second },
-      { zone: time.timezone }
-    )
-    if (zoned.isValid) return { iso: zoned.toUTC().toISO()!, allDay, tzid }
-  }
+  const zoned = unreadZoneInstant(time)
+  if (zoned?.isValid) return { iso: zoned.toUTC().toISO()!, allDay, tzid }
 
   const jsDate = time.toJSDate()
   const iso = DateTime.fromJSDate(jsDate, { zone: 'utc' }).toISO() || jsDate.toISOString()

@@ -14,6 +14,7 @@ import { log } from '../log'
 import { AccountsRepo } from '../db/repos/accounts-repo'
 import { EventsRepo, type EventRow } from '../db/repos/events-repo'
 import { mergePulledReminders, parseRemindersJson, serializeReminders } from '@shared/reminders'
+import { ownOfSeries } from '@shared/series-update'
 import { SyncStateRepo } from '../db/repos/sync-state-repo'
 import type { RsvpResponse, SyncResult } from '@shared/event-model'
 
@@ -406,6 +407,12 @@ export class MicrosoftSyncEngine {
           const now = new Date().toISOString()
           const masterLocalId = localIdFor(exc.masterEventId)
           const excId = `exc_${masterLocalId}_${exc.originalStartUtc.replace(/[:.]/g, '')}`
+          // What only repeats the series is the series' (NULL, ownOfSeries), as
+          // applyPulledOverrides stores it: stored as the occurrence's own, a
+          // rename of the series here skipped it.
+          const series = this.db
+            .prepare('SELECT title, notes, location FROM events WHERE id = ?')
+            .get<{ title: string; notes: string | null; location: string | null }>(masterLocalId)
 
           this.db
             .prepare(
@@ -432,9 +439,9 @@ export class MicrosoftSyncEngine {
               masterLocalId,
               exc.originalStartUtc,
               exc.isCancelled ? 1 : 0,
-              exc.title || null,
-              exc.notes || null,
-              exc.location || null,
+              ownOfSeries(exc.title, series?.title) || null,
+              ownOfSeries(exc.notes, series?.notes) || null,
+              ownOfSeries(exc.location, series?.location) || null,
               exc.dtStartUtc || null,
               exc.dtEndUtc || null,
               exc.tzid || null,
