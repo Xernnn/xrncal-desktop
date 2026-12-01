@@ -104,8 +104,8 @@ describe('an override pulled from a CalDAV server', () => {
     vi.unstubAllGlobals()
   })
 
-  /** A weekly series, with its 12 October moved to 10:00 by an override that has no DESCRIPTION or LOCATION. */
-  function serve(seriesFields: string[]): void {
+  /** A weekly series, with its 12 October moved to 10:00 by an override that has no DESCRIPTION or LOCATION (unless given `overrideFields`). */
+  function serve(seriesFields: string[], overrideFields: string[] = []): void {
     const ics = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
@@ -126,6 +126,7 @@ describe('an override pulled from a CalDAV server', () => {
       'DTSTART:20261012T100000Z',
       'DTEND:20261012T103000Z',
       'SUMMARY:Standup',
+      ...overrideFields,
       'END:VEVENT',
       'END:VCALENDAR'
     ].join('\r\n')
@@ -183,5 +184,40 @@ describe('an override pulled from a CalDAV server', () => {
     const [series] = repo.queryEventsByCalendar(CAL)
     repo.updateEvent(series.id, { notes: 'Agenda' })
     expect(twelfth()).toEqual({ notes: 'Agenda', location: undefined })
+  })
+
+  /**
+   * An override carries the series' text whole: SUMMARY, and DESCRIPTION and
+   * LOCATION where the series has them. Stored as the override's own, it held
+   * the moved week to the series' text of the day, and renaming the series here
+   * skipped that week - here and in what was sent back to the server.
+   */
+  it('follows a later rename of the series where it only repeated the series\' text', async () => {
+    serve(['DESCRIPTION:Agenda', 'LOCATION:Room 1'], ['DESCRIPTION:Agenda', 'LOCATION:Room 1'])
+    await new CalDavSyncEngine(db).pullCalendarEvents(CAL, CREDS)
+    const [series] = repo.queryEventsByCalendar(CAL)
+
+    repo.updateEvent(series.id, { title: 'Daily standup', notes: 'New agenda', location: 'Room 2' })
+
+    const [occ] = repo.queryEventsByRange([CAL], '2026-10-12T00:00:00.000Z', '2026-10-12T23:59:59.999Z')
+    expect([occ.startUtc, occ.title, occ.notes, occ.location]).toEqual(['2026-10-12T10:00:00.000Z', 'Daily standup', 'New agenda', 'Room 2'])
+    const { event, exceptions } = repo.getEventById(series.id)!
+    const override = generateIcs({ id: CAL, name: 'Personal' } as Calendar, [event], exceptions).split('BEGIN:VEVENT')[2]
+    expect(override).toContain('SUMMARY:Daily standup')
+    expect(override).toContain('DESCRIPTION:New agenda')
+  })
+
+  it('lets go of the series\' text an older build stored, when the calendar is read again', async () => {
+    serve(['DESCRIPTION:Agenda'], ['DESCRIPTION:Agenda'])
+    const engine = new CalDavSyncEngine(db)
+    await engine.pullCalendarEvents(CAL, CREDS)
+    // As the pull before this one stored it.
+    db.prepare("UPDATE event_exceptions SET title = 'Standup', notes = 'Agenda'").run()
+
+    await engine.pullCalendarEvents(CAL, CREDS)
+
+    expect(db.prepare('SELECT title, notes, dtstart_utc FROM event_exceptions').all()).toEqual([
+      { title: null, notes: null, dtstart_utc: '2026-10-12T10:00:00.000Z' }
+    ])
   })
 })
