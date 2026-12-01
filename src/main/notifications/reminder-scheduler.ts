@@ -16,6 +16,8 @@ const TICK_MS = 30_000
  *  than a tick, so one late timer never swallows it. */
 const GRACE_MS = 2 * 60_000
 const DAY_MS = 24 * 60 * 60_000
+/** Notifications kept alive at most: past that the oldest go, clickable or not. */
+const MAX_KEPT_NOTIFICATIONS = 50
 
 /**
  * Rings event reminders and keeps the ones that have rung until the user deals
@@ -55,6 +57,12 @@ export class ReminderScheduler {
   private state: ReminderStateRepo
   /** Cards on screen at the last quit, put back by the first tick that finds their occurrences. */
   private toRestore: string[]
+  /**
+   * The notifications shown and not yet clicked or closed. Electron drops a
+   * notification's click handler with the object once it is collected, and
+   * none was kept: a reminder clicked a while after it rang opened nothing.
+   */
+  private onScreen = new Set<Notification>()
 
   constructor(
     db: ISqliteDatabase,
@@ -250,7 +258,13 @@ export class ReminderScheduler {
       body: process.platform === 'linux' ? escapeNotificationMarkup(body) : body,
       silent: false
     })
-    notification.on('click', () => this.showMainWindow())
+    this.onScreen.add(notification)
+    if (this.onScreen.size > MAX_KEPT_NOTIFICATIONS) this.onScreen.delete(this.onScreen.values().next().value!)
+    notification.on('click', () => {
+      this.onScreen.delete(notification)
+      this.showMainWindow()
+    })
+    notification.on('close', () => this.onScreen.delete(notification))
     notification.show()
   }
 
