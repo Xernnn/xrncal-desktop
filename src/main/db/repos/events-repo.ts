@@ -26,7 +26,15 @@ import { resolveLunarOccurrence } from '@shared/lunar-vietnam'
 import { expandOccurrences } from '@shared/expand-occurrences'
 import { nearestOccurrence } from '@shared/nearest-occurrence'
 import { CALENDAR_MAX_OCCURRENCES, calendarExpansionBudget, type ExpansionBudget } from '@shared/bounded-rrule'
-import { namedDays, occurrenceShift, ruleForMovedStart, seriesZone, wallTime } from '@shared/series-update'
+import {
+  namedDays,
+  occurrenceShift,
+  ruleForMovedStart,
+  seriesZone,
+  untilForMovedStart,
+  untilOf,
+  wallTime
+} from '@shared/series-update'
 import { DateTime } from 'luxon'
 import { log } from '../../log'
 
@@ -564,12 +572,17 @@ export class EventsRepo {
     const from = wallTime(existing.dtStartUtc, fromZone)
     const to = wallTime(dtStartUtc, toZone)
     // '' removes the rule and is stored as NULL, which is how a one-off event is told from a series.
-    const rrule = ruleFollowingStart(
+    const followed = ruleFollowingStart(
       input.rrule !== undefined ? input.rrule || null : (existing.rrule || null),
       existing.rrule,
       from,
       to
     )
+    // The series' end moves with its dates, unless this save picked one.
+    const rrule =
+      followed && existing.rrule && untilOf(followed) && untilOf(followed) === untilOf(existing.rrule)
+        ? untilForMovedStart(followed, from, to, fromZone, toZone)
+        : followed
     // A series' deleted and changed dates are keyed by the dates it gave them,
     // so they move with its dates (see occurrenceShift). Left where they were,
     // nothing matched them any more: a deleted date came back at the new time.
