@@ -62,14 +62,17 @@ function occurrenceAsUpdate(occ: ExpandedOccurrence): UpdateEventInput {
 }
 
 /** The inverse of deleting one, this-and-future, or all occurrences of a series. */
-function undoForScopedDelete(
+export function undoForScopedDelete(
   events: XrncalAPI['events'],
   snapshot: { event: CalendarEvent; exceptions: EventException[] },
   originalStartUtc: string,
   scope: RecurringEditScope
 ): () => Promise<unknown> {
   const master = snapshot.event
-  if (scope === 'all') return () => events.restore(snapshot)
+  // From the series' first date, "this and following" deleted all of it.
+  if (scope === 'all' || (scope === 'future' && Date.parse(originalStartUtc) <= Date.parse(master.dtStartUtc))) {
+    return () => events.restore(snapshot)
+  }
   // The series was capped with UNTIL; give it its old rule back.
   if (scope === 'future') return () => events.update(master.id, { rrule: master.rrule })
   // One occurrence was cancelled. The repo knows whether that has reached
