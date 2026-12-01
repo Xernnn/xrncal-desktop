@@ -271,6 +271,17 @@ function moveDates(list: string, move: (isoUtc: string) => string | null): strin
     .join(',')
 }
 
+/**
+ * Whether a "this and following" starts at the series' first date, and so is
+ * the whole series, as Google Calendar treats it. Ended the second before its
+ * first date, the series kept no date at all: an event with none, sent to the
+ * server as a series whose UNTIL is before its start, and an edit made a
+ * second series for the rest beside it.
+ */
+export function fromFirstDate(series: CalendarEvent, request: { scope: string; originalStartUtc: string }): boolean {
+  return request.scope === 'future' && Date.parse(request.originalStartUtc) <= Date.parse(series.dtStartUtc)
+}
+
 /** Calendars whose series have filled a query's share of dates (see
  *  CALENDAR_MAX_OCCURRENCES) since the app started: logged once each, as the
  *  same views are queried again and again. */
@@ -1780,12 +1791,13 @@ export class EventsRepo {
     return copied!.event
   }
 
-  updateRecurringScope(input: UpdateRecurringScopeInput): boolean {
-    const master = this.getEventById(input.masterEventId)
+  updateRecurringScope(request: UpdateRecurringScopeInput): boolean {
+    const master = this.getEventById(request.masterEventId)
     if (!master) {
-      throw new Error(`Master event not found: ${input.masterEventId}`)
+      throw new Error(`Master event not found: ${request.masterEventId}`)
     }
     this.checkReadOnlyCalendar(master.event.calendarId)
+    const input = fromFirstDate(master.event, request) ? { ...request, scope: 'all' as const } : request
 
     // A calendar lives on the event row, and one occurrence is an exception
     // row of its series: there is nowhere to record "this date belongs to
@@ -1970,12 +1982,13 @@ export class EventsRepo {
     return false
   }
 
-  deleteRecurringScope(input: DeleteRecurringScopeInput): boolean {
-    const master = this.getEventById(input.masterEventId)
+  deleteRecurringScope(request: DeleteRecurringScopeInput): boolean {
+    const master = this.getEventById(request.masterEventId)
     if (!master) {
-      throw new Error(`Master event not found: ${input.masterEventId}`)
+      throw new Error(`Master event not found: ${request.masterEventId}`)
     }
     this.checkReadOnlyCalendar(master.event.calendarId)
+    const input = fromFirstDate(master.event, request) ? { ...request, scope: 'all' as const } : request
 
     if (input.scope === 'all') {
       return this.deleteEvent(input.masterEventId)
