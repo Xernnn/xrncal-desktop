@@ -33,6 +33,26 @@ function utcUntil(rrule: string, zone: string): string {
   })
 }
 
+/** A day and a half: past any date's end in any zone, for an UNTIL with no zone of its own. */
+const UNTIL_SLACK_MS = 38 * 3_600_000
+
+/**
+ * The last moment a series can have a date at, by its UNTIL; null when it runs
+ * on or ends with a COUNT. A UTC UNTIL is that instant. An all-day series'
+ * dates are UTC midnights, so its bare-date UNTIL is that date's. Any other
+ * form has no zone to read it in, and is given the most it could mean.
+ */
+function seriesEndMs(rrule: string, allDay: boolean): number | null {
+  const m = /UNTIL=(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/i.exec(rrule)
+  if (!m) return null
+  const [, y, mo, d, h, mi, sec, utc] = m
+  const at = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h ?? 0), Number(mi ?? 0), Number(sec ?? 0))
+  if (Number.isNaN(at)) return null
+  if (utc) return at
+  if (h === undefined) return allDay ? at : at + 86_400_000 + UNTIL_SLACK_MS
+  return at + UNTIL_SLACK_MS
+}
+
 /**
  * The zone a moved occurrence's times are written in, or null when they are
  * written as a date (an all-day occurrence) or as UTC. A timed series' overrides
@@ -250,7 +270,14 @@ export function generateIcs(
     lines.push('END:VEVENT')
 
     // Append recurrence exceptions (RECURRENCE-ID); cancelled ones are EXDATEs above.
-    const eventExceptions = (exceptionsByMaster.get(event.id) || []).filter((ex) => !ex.isCancelled)
+    // A change to a date past the series' end is left out. Kept here, it is
+    // what an undo of "this and following" brings back; sent, it reached the
+    // server as an override of no date of the series, which the phone (as RFC
+    // 5545 allows) showed as an event of its own - deleted here, there still.
+    const endMs = event.rrule ? seriesEndMs(event.rrule, event.allDay) : null
+    const eventExceptions = (exceptionsByMaster.get(event.id) || []).filter(
+      (ex) => !ex.isCancelled && (endMs === null || Date.parse(ex.originalStartUtc) <= endMs)
+    )
     for (const ex of eventExceptions) {
       lines.push('BEGIN:VEVENT')
       lines.push(uidLine(event.uid))
