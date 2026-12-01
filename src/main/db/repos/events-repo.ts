@@ -32,6 +32,7 @@ import {
   ownColorOfSeries,
   ownOfSeries,
   ruleForMovedStart,
+  seriesEndMs,
   seriesZone,
   untilForMovedStart,
   untilOf,
@@ -280,6 +281,56 @@ function moveDates(list: string, move: (isoUtc: string) => string | null): strin
  */
 export function fromFirstDate(series: CalendarEvent, request: { scope: string; originalStartUtc: string }): boolean {
   return request.scope === 'future' && Date.parse(request.originalStartUtc) <= Date.parse(series.dtStartUtc)
+}
+
+/** How far back a series' dates are looked for before a range (expandOccurrences' MAX_LOOK_BACK_MS). */
+const LOOK_BACK_MS = 366 * 86_400_000
+
+/** When each counted series last starts, by id and version: walked once, not on every query. */
+const countedEnds = new Map<string, number | null>()
+const COUNTED_ENDS_KEPT = 5_000
+
+/**
+ * The last moment a series can start at: by its UNTIL, or for one that ends
+ * with a COUNT, its last date, walked once and kept until the series changes.
+ * Null when it runs on, or its end could not be walked in full.
+ */
+function lastStartMs(series: CalendarEvent): number | null {
+  const rule = series.rrule
+  if (!rule) return null
+  const until = seriesEndMs(rule, series.allDay)
+  if (until !== null) return until
+  const count = /(?:^|;)COUNT=(\d+)/i.exec(rule)
+  if (!count) return null
+  const key = `${series.id}|${series.updatedAt}|${series.dtStartUtc}|${rule}`
+  if (countedEnds.has(key)) return countedEnds.get(key)!
+  const dates = expandOccurrences(
+    { ...series, exdate: undefined },
+    [],
+    series.dtStartUtc,
+    new Date(Date.parse(series.dtStartUtc) + 200 * 366 * 86_400_000).toISOString()
+  )
+  // A walk cut short by its allowance has not reached the end.
+  const end = dates.length === Number(count[1]) ? Date.parse(dates[dates.length - 1].originalStartUtc) : null
+  if (countedEnds.size >= COUNTED_ENDS_KEPT) countedEnds.clear()
+  countedEnds.set(key, end)
+  return end
+}
+
+/**
+ * Whether a series has nothing to show from `fromMs` on: its last date ended
+ * before, and none of its dates was moved into reach. Most of a calendar's
+ * history is series like that, and each cost a walk of its rule on every
+ * query - the views and the reminder check every 30 seconds.
+ */
+function seriesOverBefore(series: CalendarEvent, exceptions: readonly EventException[], fromMs: number): boolean {
+  const last = lastStartMs(series)
+  if (last === null) return false
+  const lengthMs = Math.min(Math.max(0, Date.parse(series.dtEndUtc) - Date.parse(series.dtStartUtc)), LOOK_BACK_MS)
+  if (last + lengthMs >= fromMs) return false
+  return !exceptions.some(
+    (ex) => !ex.isCancelled && ex.dtStartUtc !== undefined && Date.parse(ex.dtEndUtc ?? ex.dtStartUtc) + lengthMs >= fromMs
+  )
 }
 
 /** Calendars whose series have filled a query's share of dates (see
@@ -1442,10 +1493,12 @@ export class EventsRepo {
     // full of costly rules can slow only itself - not freeze the app, and not
     // starve the user's own calendars of theirs.
     const budgets = new Map<string, ExpansionBudget>()
+    const fromMs = Date.parse(startUtc)
 
     for (const row of rows) {
       const event = mapRowToEvent(row)
       const exceptions = exceptionsByMaster.get(event.id) ?? noExceptions
+      if (event.rrule && !event.lunarRule && seriesOverBefore(event, exceptions, fromMs)) continue
       if (event.lunarRule) {
         const coveredYears = coveredYearsByMaster.get(event.id) ?? new Set<number>()
         occurrences.push(
