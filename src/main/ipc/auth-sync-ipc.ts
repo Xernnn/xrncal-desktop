@@ -211,9 +211,10 @@ export function registerAuthSyncIpcHandlers(): void {
     return result
   })
 
+  // Sync now and R: a round of the user's own, after any running in the background.
   ipcMain.handle(IPC_CHANNELS.SYNC.TRIGGER_NOW, async () => {
     if (syncWorkerInstance) {
-      return await syncWorkerInstance.triggerSync()
+      return await syncWorkerInstance.syncNow()
     }
     return { success: false, pulledCount: 0, pushedCount: 0, errorCount: 1, message: 'Sync worker not initialized' }
   })

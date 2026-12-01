@@ -26,7 +26,17 @@ import { resolveLunarOccurrence } from '@shared/lunar-vietnam'
 import { expandOccurrences } from '@shared/expand-occurrences'
 import { nearestOccurrence } from '@shared/nearest-occurrence'
 import { CALENDAR_MAX_OCCURRENCES, calendarExpansionBudget, type ExpansionBudget } from '@shared/bounded-rrule'
-import { namedDays, occurrenceShift, ruleForMovedStart, seriesZone, wallTime } from '@shared/series-update'
+import {
+  namedDays,
+  occurrenceShift,
+  ownColorOfSeries,
+  ownOfSeries,
+  ruleForMovedStart,
+  seriesZone,
+  untilForMovedStart,
+  untilOf,
+  wallTime
+} from '@shared/series-update'
 import { DateTime } from 'luxon'
 import { log } from '../../log'
 
@@ -549,12 +559,17 @@ export class EventsRepo {
     const from = wallTime(existing.dtStartUtc, fromZone)
     const to = wallTime(dtStartUtc, toZone)
     // '' removes the rule and is stored as NULL, which is how a one-off event is told from a series.
-    const rrule = ruleFollowingStart(
+    const followed = ruleFollowingStart(
       input.rrule !== undefined ? input.rrule || null : (existing.rrule || null),
       existing.rrule,
       from,
       to
     )
+    // The series' end moves with its dates, unless this save picked one.
+    const rrule =
+      followed && existing.rrule && untilOf(followed) && untilOf(followed) === untilOf(existing.rrule)
+        ? untilForMovedStart(followed, from, to, fromZone, toZone)
+        : followed
     // A series' deleted and changed dates are keyed by the dates it gave them,
     // so they move with its dates (see occurrenceShift). Left where they were,
     // nothing matched them any more: a deleted date came back at the new time.
@@ -847,6 +862,13 @@ export class EventsRepo {
 
     const id = existing?.id || `ex_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     const isCancelled = exception.isCancelled ? 1 : 0
+    // Text and a colour the series has as well are the series': stored, they
+    // held the occurrence to what the series was that day (see ownOfSeries).
+    const series = master.event
+    const title = ownOfSeries(exception.title, series.title)
+    const notes = ownOfSeries(exception.notes, series.notes)
+    const location = ownOfSeries(exception.location, series.location)
+    const color = ownColorOfSeries(exception.color, series.color)
 
     if (existing) {
       this.db
@@ -859,14 +881,14 @@ export class EventsRepo {
         )
         .run(
           isCancelled,
-          exception.title || null,
-          exception.notes ?? null,
-          exception.location ?? null,
+          title || null,
+          notes ?? null,
+          location ?? null,
           exception.dtStartUtc || null,
           exception.dtEndUtc || null,
           exception.tzid || null,
           exception.allDay === undefined ? null : exception.allDay ? 1 : 0,
-          exception.color || null,
+          color || null,
           now,
           id
         )
@@ -884,14 +906,14 @@ export class EventsRepo {
           exception.masterEventId,
           exception.originalStartUtc,
           isCancelled,
-          exception.title || null,
-          exception.notes ?? null,
-          exception.location ?? null,
+          title || null,
+          notes ?? null,
+          location ?? null,
           exception.dtStartUtc || null,
           exception.dtEndUtc || null,
           exception.tzid || null,
           exception.allDay === undefined ? null : exception.allDay ? 1 : 0,
-          exception.color || null,
+          color || null,
           now,
           now
         )
@@ -1198,8 +1220,10 @@ export class EventsRepo {
    */
   applyPulledOverrides(masterEventId: string, overrides: readonly PulledOccurrenceOverride[], now = new Date().toISOString()): number {
     const master = this.db
-      .prepare('SELECT dirty, has_conflict FROM events WHERE id = ?')
-      .get<{ dirty: number; has_conflict: number }>(masterEventId)
+      .prepare('SELECT title, notes, location, dirty, has_conflict FROM events WHERE id = ?')
+      .get<{ title: string; notes: string | null; location: string | null; dirty: number; has_conflict: number }>(
+        masterEventId
+      )
     if (!master || master.dirty === 1 || master.has_conflict === 1) return 0
 
     const existing = new Map(
@@ -1212,11 +1236,12 @@ export class EventsRepo {
 
     this.db.transaction(() => {
       for (const o of overrides) {
+        // What only repeats the series is the series' (see ownOfSeries).
         const values = {
           is_cancelled: o.isCancelled ? 1 : 0,
-          title: o.title ?? null,
-          notes: o.notes ?? null,
-          location: o.location ?? null,
+          title: ownOfSeries(o.title, master.title) ?? null,
+          notes: ownOfSeries(o.notes, master.notes) ?? null,
+          location: ownOfSeries(o.location, master.location) ?? null,
           dtstart_utc: o.dtStartUtc ?? null,
           dtend_utc: o.dtEndUtc ?? null,
           tzid: o.tzid ?? null,
@@ -1834,23 +1859,27 @@ export class EventsRepo {
       ) {
         this.updateEvent(input.masterEventId, { attendees: input.updateInput.attendees })
       }
-      // The editor leaves out a text field that was empty when it opened and
-      // still is; on an occurrence that had it removed, that is still removed.
+      // What a save leaves out, the occurrence keeps as it was: the editor
+      // leaves out a text field that was empty when it opened and still is (on
+      // an occurrence that had it removed, it stays removed), and a drag sends
+      // no colour, which used to clear the occurrence's own.
       const own = master.exceptions.find((ex) => ex.originalStartUtc === input.originalStartUtc)
+      const update = input.updateInput
       this.upsertException({
         masterEventId: input.masterEventId,
         originalStartUtc: input.originalStartUtc,
         isCancelled: false,
-        title: input.updateInput.title,
-        notes: input.updateInput.notes ?? own?.notes,
-        location: input.updateInput.location ?? own?.location,
-        dtStartUtc: input.updateInput.dtStartUtc,
-        dtEndUtc: input.updateInput.dtEndUtc,
-        tzid: input.updateInput.tzid,
+        title: update.title ?? own?.title,
+        notes: update.notes ?? own?.notes,
+        location: update.location ?? own?.location,
+        dtStartUtc: update.dtStartUtc ?? own?.dtStartUtc,
+        dtEndUtc: update.dtEndUtc ?? own?.dtEndUtc,
+        tzid: update.tzid ?? own?.tzid,
         // Dropping one occurrence of an all-day series onto the time grid (or
         // vice versa) changes only that occurrence's all-day-ness.
-        allDay: input.updateInput.allDay,
-        color: input.updateInput.color
+        allDay: update.allDay ?? own?.allDay,
+        // '' takes the occurrence's own colour off.
+        color: update.color !== undefined ? update.color || undefined : own?.color
       })
       return true
     }

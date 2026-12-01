@@ -11,6 +11,7 @@ import {
   type GoogleCalendarApiEvent
 } from './google-event-mapper'
 import { mergePulledReminders, parseRemindersJson, serializeReminders } from '@shared/reminders'
+import { ownColorOfSeries, ownOfSeries } from '@shared/series-update'
 import { AccountsRepo } from '../db/repos/accounts-repo'
 import { EventsRepo, type EventRow } from '../db/repos/events-repo'
 import { SyncStateRepo } from '../db/repos/sync-state-repo'
@@ -266,6 +267,12 @@ export class GoogleSyncEngine {
         const masterLocalId = findLocalId(exc.masterEventId)
         if (!masterLocalId || (listing.full && !listing.listed.has(masterLocalId))) return false
         const excId = `exc_${masterLocalId}_${exc.originalStartUtc.replace(/[:.]/g, '')}`
+        // Google sends an occurrence whole, with its series' text and colour in
+        // it. What only repeats the series is the series' (NULL, ownOfSeries):
+        // stored as the occurrence's own, a rename of the series here skipped it.
+        const series = this.db
+          .prepare('SELECT title, notes, location, color FROM events WHERE id = ?')
+          .get<{ title: string; notes: string | null; location: string | null; color: string | null }>(masterLocalId)
 
         this.db
           .prepare(
@@ -292,14 +299,14 @@ export class GoogleSyncEngine {
             masterLocalId,
             exc.originalStartUtc,
             exc.isCancelled ? 1 : 0,
-            exc.title || null,
-            exc.notes || null,
-            exc.location || null,
+            ownOfSeries(exc.title, series?.title) || null,
+            ownOfSeries(exc.notes, series?.notes) || null,
+            ownOfSeries(exc.location, series?.location) || null,
             exc.dtStartUtc || null,
             exc.dtEndUtc || null,
             exc.tzid || null,
             exc.allDay === undefined ? null : exc.allDay ? 1 : 0,
-            exc.color || null,
+            ownColorOfSeries(exc.color, series?.color) || null,
             now,
             now
           )

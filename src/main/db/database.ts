@@ -769,6 +769,26 @@ UPDATE calendars SET color_is_custom = 0
 WHERE id IN (SELECT calendar_id FROM calendar_color_push);
 `
 
+/**
+ * Times in a zone whose VTIMEZONE names it and gives no rules, which some
+ * servers and clients send. ical.js reads such a zone as UTC, so 18:00
+ * Shanghai was stored as 18:00Z; the .ics reader now goes by the zone's name.
+ * CalDAV calendars and subscribed feeds are read again once, as after
+ * migration 020, so the events already stored get their real times: with no
+ * pull state a CalDAV calendar downloads every event, and a feed with no hash
+ * of its last copy is stored again. Feeds are made due now rather than at
+ * their next six-hourly refresh. Edits not yet sent stay as they are.
+ */
+export const MIGRATION_034_SQL = `
+UPDATE sync_state SET sync_token = NULL
+WHERE calendar_id IN (
+  SELECT c.id FROM calendars c JOIN accounts a ON a.id = c.account_id WHERE a.type = 'caldav'
+  UNION
+  SELECT id FROM calendars WHERE subscription_url IS NOT NULL
+);
+UPDATE calendars SET subscription_refreshed_at = NULL WHERE subscription_url IS NOT NULL;
+`
+
 /** Every migration in order: the one at index i is version i + 1. */
 const MIGRATIONS: readonly string[] = [
   MIGRATION_001_SQL,
@@ -803,7 +823,8 @@ const MIGRATIONS: readonly string[] = [
   MIGRATION_030_SQL,
   MIGRATION_031_SQL,
   MIGRATION_032_SQL,
-  MIGRATION_033_SQL
+  MIGRATION_033_SQL,
+  MIGRATION_034_SQL
 ]
 
 /** The newest migration this build knows: a restore refuses a backup made by
