@@ -22,6 +22,7 @@ import type { EventEditorDraftPreview } from '../editor/EventEditorDialog'
 import { useToday } from '../hooks/use-now'
 import NowLine from '../components/NowLine'
 import { weekdayShortLabel } from '../i18n/weekday-labels'
+import { allDayStrip, allDayStripMaxHeight, type AllDayStripMetrics } from '../lib/all-day-strip'
 
 interface WeekViewProps {
   anchorDate: DateTime
@@ -52,6 +53,22 @@ interface WeekViewProps {
 }
 
 const WEEK_GRID_COLS = 'grid-cols-[76px_repeat(7,minmax(0,1fr))]'
+
+const ALL_DAY_LANE_HEIGHT = 24
+// Headroom to click and add another all-day event.
+const ADD_LANE_HEIGHT = 16
+// Vertical gap between stacked lanes (two overlapping multi-day bars) - without
+// this, lanes sit flush top-to-bottom with no seam between them at all, unlike the
+// horizontal gap between same-lane bars.
+const LANE_ROW_GAP = 4
+// Each lane carries the gap below it, to the next lane or to the add-lane, so
+// the strip is n lanes of (bar + gap) plus the add-lane, and just the add-lane
+// when the week has no all-day events.
+const ALL_DAY_LANE_METRICS: AllDayStripMetrics = {
+  rowHeight: ALL_DAY_LANE_HEIGHT + LANE_ROW_GAP,
+  rowGap: 0,
+  extra: ADD_LANE_HEIGHT
+}
 
 function withResizePreview(
   occurrences: ExpandedOccurrence[],
@@ -156,19 +173,10 @@ export const WeekView: React.FC<WeekViewProps> = ({
   )
   const allDayLaneCount =
     allDayLayouts.length === 0 ? 0 : Math.max(...allDayLayouts.map((l) => l.lane + 1))
-  const ALL_DAY_LANE_HEIGHT = 24
-  // Headroom to click and add another all-day event.
-  const ADD_LANE_HEIGHT = 16
-  // Vertical gap between stacked lanes (two overlapping multi-day bars) - without
-  // this, lanes sit flush top-to-bottom with no seam between them at all, unlike the
-  // horizontal gap between same-lane bars.
-  const LANE_ROW_GAP = 4
-  // Where the strip stops growing and starts scrolling. Three lanes plus the
-  // add-lane is about as much as can go above the hour grid before the grid
-  // itself stops being usable.
-  const ALL_DAY_MAX_LANES = 3
-  const ALL_DAY_MAX_HEIGHT =
-    ALL_DAY_MAX_LANES * (ALL_DAY_LANE_HEIGHT + LANE_ROW_GAP) + ADD_LANE_HEIGHT
+  // Every lane in full up to ten, then the strip scrolls: a busy week shows all
+  // of its all-day events instead of three lanes and a scroll.
+  const allDayArea = allDayStrip(allDayLaneCount, ALL_DAY_LANE_METRICS)
+  const allDayMaxHeight = allDayStripMaxHeight(ALL_DAY_LANE_METRICS)
 
   // A new all-day event being drafted highlights its date(s) in the header row above
   // instead of a fake bar in the lanes below - simpler, and it can't be mistaken for
@@ -195,20 +203,15 @@ export const WeekView: React.FC<WeekViewProps> = ({
     if (endMin <= startMin) return null
     return { topPos: (startMin / 60) * HOUR_HEIGHT, height: ((endMin - startMin) / 60) * HOUR_HEIGHT }
   }
-  // Gaps only exist BETWEEN rows, so there are exactly as many as (total rows - 1) -
-  // total rows is allDayLaneCount + 1 (the reserved add-lane), so that's allDayLaneCount
-  // gaps once any real lane exists, and none when the row is just the add-lane alone.
-  const allDayAreaHeight =
-    allDayLaneCount > 0
-      ? allDayLaneCount * ALL_DAY_LANE_HEIGHT + ADD_LANE_HEIGHT + allDayLaneCount * LANE_ROW_GAP
-      : ADD_LANE_HEIGHT
-
   return (
     <div className="relative flex h-full w-full min-w-0 flex-col overflow-hidden bg-surface select-none">
-      <div
-        onWheel={handleWheel}
-        className="gc-week-header shrink-0 overflow-x-hidden border-b border-hairline [scrollbar-gutter:stable]"
-      >
+      {/* The header band: day names, then the all-day strip. Each reserves the
+          same scrollbar gutter as the hour grid below, so all three line up
+          column for column - and the strip, which scrolls once it holds more
+          lanes than it shows, draws its scrollbar in that gutter instead of
+          taking it out of the last day. */}
+      <div onWheel={handleWheel} className="shrink-0 border-b border-hairline">
+        <div className="gc-week-header overflow-x-hidden border-b border-hairline [scrollbar-gutter:stable]">
           <div className={`gc-week-grid grid ${gridColsClass} divide-x divide-hairline`}>
             <div className="flex items-center justify-center bg-app">
               {showWeekNumbers && (
@@ -269,99 +272,100 @@ export const WeekView: React.FC<WeekViewProps> = ({
               )
             })}
           </div>
+        </div>
 
-          {/* Capped and scrollable: a week with a dozen overlapping trips used to
-              push the hour grid off the bottom of the screen. The scrollbar is
-              hidden (.gc-allday-scroll) because one would narrow the day columns
-              in here and nothing below would line up any more. */}
-          <div
-            ref={allDayScrollRef}
-            className="gc-allday-scroll overflow-y-auto border-t border-hairline"
-            style={{ maxHeight: `${ALL_DAY_MAX_HEIGHT}px` }}
-          >
-            <div className="relative" style={{ height: `${allDayAreaHeight}px` }}>
-              {/* Background: per-day click/drag targets - always full height, so there's
-                  room below the busiest lane to click and add another all-day event. */}
-              <div className={`gc-week-grid absolute inset-0 grid ${gridColsClass} divide-x divide-hairline bg-app`}>
-                <div />
-                {weekDays.map((day) => {
-                  const dayStr = day.toFormat('yyyy-MM-dd')
-                  const isDropTarget = dropTarget?.dateKey === dayStr && dropTarget.hour === undefined
-                  return (
-                    <div
-                      key={dayStr}
-                      data-day={dayStr}
-                      data-all-day-slot
-                      onDragOver={(e) => {
-                        prepareDropEvent(e)
-                        onDragOverTarget?.({ dateKey: dayStr })
-                      }}
-                      onDrop={(e) => onDropOnAllDayLane?.(e, day)}
-                      onClick={(e) => {
-                        const dayStart = day.startOf('day')
-                        onSelectSlot?.(dayStart, dayStart, { clientX: e.clientX, allDay: true })
-                      }}
-                      className={`gc-cell cursor-pointer min-w-0 ${isDropTarget ? 'is-drop-target' : ''}`}
-                    />
-                  )
-                })}
-              </div>
-
-              {/* Overlay: one continuous bar per all-day event, spanning every day it
-                  covers (clamped to this week) instead of a separate pill per day. */}
-              <div
-                className={`gc-week-grid pointer-events-none absolute inset-0 grid ${gridColsClass} content-start`}
-                style={{
-                  // The reserved "click to add another" lane is its own explicit row
-                  // (ADD_LANE_HEIGHT), separate from the repeat() sizing real lanes.
-                  gridTemplateRows:
-                    allDayLaneCount > 0
-                      ? `repeat(${allDayLaneCount}, ${ALL_DAY_LANE_HEIGHT}px) ${ADD_LANE_HEIGHT}px`
-                      : `${ADD_LANE_HEIGHT}px`,
-                  rowGap: `${LANE_ROW_GAP}px`,
-                  paddingTop: 2
-                }}
-              >
-                {allDayLayouts.map((l) => (
+        {/* Every lane in full up to ten, then it scrolls: a week with a dozen
+            overlapping trips must not push the hour grid off the screen. No
+            border of its own (the line above it is the day names'), or the cap
+            would come out a pixel short of ten lanes. */}
+        <div
+          ref={allDayScrollRef}
+          className="gc-allday-scroll overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]"
+          style={{ maxHeight: `${allDayMaxHeight}px` }}
+        >
+          <div className="relative" style={{ height: `${allDayArea.contentHeight}px` }}>
+            {/* Background: per-day click/drag targets - always full height, so there's
+                room below the busiest lane to click and add another all-day event. */}
+            <div className={`gc-week-grid absolute inset-0 grid ${gridColsClass} divide-x divide-hairline bg-app`}>
+              <div />
+              {weekDays.map((day) => {
+                const dayStr = day.toFormat('yyyy-MM-dd')
+                const isDropTarget = dropTarget?.dateKey === dayStr && dropTarget.hour === undefined
+                return (
                   <div
-                    key={l.occ.id}
-                    // Gap on one side only (not both) - two adjacent bars then get a single
-                    // ~4px seam between them instead of each contributing its own padding
-                    // and doubling it, so the visible block reads bigger for the same gap.
-                    className="pointer-events-auto min-w-0 h-full pr-1"
-                    style={{
-                      gridColumn: `${l.startCol + dayColOffset} / span ${l.span}`,
-                      gridRow: l.lane + 1
+                    key={dayStr}
+                    data-day={dayStr}
+                    data-all-day-slot
+                    onDragOver={(e) => {
+                      prepareDropEvent(e)
+                      onDragOverTarget?.({ dateKey: dayStr })
                     }}
-                  >
-                    <EventPill
-                      dense
-                      draggable
-                      // Fill the full lane row instead of shrinking to its own text
-                      // height - otherwise the bar reads much thinner than the lane
-                      // height reserved for it, on top of whatever the side gaps are.
-                      className="h-full"
-                      isDragging={draggedOccurrenceId === l.occ.id}
-                      isSelected={selectedOccurrenceId === l.occ.id}
-                      occurrenceId={l.occ.id}
-                      title={l.occ.title}
-                      color={l.occ.color}
-                      onDragStart={(e) => onDragStart?.(e, l.occ)}
-                      onDragEnd={onDragEnd}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onSelectOccurrence?.(l.occ)
-                      }}
-                      onAuxClick={(e) => {
-                        e.stopPropagation()
-                        onDeleteOccurrence?.(l.occ)
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
+                    onDrop={(e) => onDropOnAllDayLane?.(e, day)}
+                    onClick={(e) => {
+                      const dayStart = day.startOf('day')
+                      onSelectSlot?.(dayStart, dayStart, { clientX: e.clientX, allDay: true })
+                    }}
+                    className={`gc-cell cursor-pointer min-w-0 ${isDropTarget ? 'is-drop-target' : ''}`}
+                  />
+                )
+              })}
+            </div>
+
+            {/* Overlay: one continuous bar per all-day event, spanning every day it
+                covers (clamped to this week) instead of a separate pill per day. */}
+            <div
+              className={`gc-week-grid pointer-events-none absolute inset-0 grid ${gridColsClass} content-start`}
+              style={{
+                // The reserved "click to add another" lane is its own explicit row
+                // (ADD_LANE_HEIGHT), separate from the repeat() sizing real lanes.
+                gridTemplateRows:
+                  allDayLaneCount > 0
+                    ? `repeat(${allDayLaneCount}, ${ALL_DAY_LANE_HEIGHT}px) ${ADD_LANE_HEIGHT}px`
+                    : `${ADD_LANE_HEIGHT}px`,
+                rowGap: `${LANE_ROW_GAP}px`,
+                paddingTop: 2
+              }}
+            >
+              {allDayLayouts.map((l) => (
+                <div
+                  key={l.occ.id}
+                  // Gap on one side only (not both) - two adjacent bars then get a single
+                  // ~4px seam between them instead of each contributing its own padding
+                  // and doubling it, so the visible block reads bigger for the same gap.
+                  className="pointer-events-auto min-w-0 h-full pr-1"
+                  style={{
+                    gridColumn: `${l.startCol + dayColOffset} / span ${l.span}`,
+                    gridRow: l.lane + 1
+                  }}
+                >
+                  <EventPill
+                    dense
+                    draggable
+                    // Fill the full lane row instead of shrinking to its own text
+                    // height - otherwise the bar reads much thinner than the lane
+                    // height reserved for it, on top of whatever the side gaps are.
+                    className="h-full"
+                    isDragging={draggedOccurrenceId === l.occ.id}
+                    isSelected={selectedOccurrenceId === l.occ.id}
+                    occurrenceId={l.occ.id}
+                    title={l.occ.title}
+                    color={l.occ.color}
+                    onDragStart={(e) => onDragStart?.(e, l.occ)}
+                    onDragEnd={onDragEnd}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onSelectOccurrence?.(l.occ)
+                    }}
+                    onAuxClick={(e) => {
+                      e.stopPropagation()
+                      onDeleteOccurrence?.(l.occ)
+                    }}
+                  />
+                </div>
+              ))}
             </div>
           </div>
+        </div>
         </div>
 
         <div

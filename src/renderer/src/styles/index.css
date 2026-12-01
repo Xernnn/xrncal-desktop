@@ -486,21 +486,6 @@
  * A floor height per card stops that. Past the floor the grid scrolls, and
  * YearView only steps the year once that scroll has reached its end.
  */
-/* The all-day strip stops growing after a few lanes and scrolls instead, so a
-   busy week cannot push the hour grid off the bottom of the screen.
-
-   Its scrollbar is hidden rather than styled: the strip's day columns have to
-   line up with the hour grid underneath it, and a scrollbar inside it would
-   take its width out of the last column and break that alignment for every row
-   below. The wheel, a drag and the keyboard all still scroll it. */
-.gc-allday-scroll {
-  scrollbar-width: none;
-}
-
-.gc-allday-scroll::-webkit-scrollbar {
-  display: none;
-}
-
 /* The rows stretch to fill the page - the grid's default `align-content` - and
    each card's six week rows divide the card. Between them those two rules are
    what keep the year filling the viewport at any window size, with day cells
