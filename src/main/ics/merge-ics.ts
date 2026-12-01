@@ -1,8 +1,7 @@
 import ICAL from 'ical.js'
-import { DateTime, IANAZone } from 'luxon'
 import type { AttendeeResponseStatus } from '@shared/event-model'
 import { normalizeReminders, type EventReminder } from '@shared/reminders'
-import { alarmAsReminder } from './parse-ics'
+import { alarmAsReminder, hasNoRules, unreadZoneInstant } from './parse-ics'
 
 /**
  * Carrying what the server's copy of an event holds, and xrncal does not model,
@@ -67,10 +66,13 @@ export function mergeServerCopy(generated: string, serverCopy: string, options: 
   // A resource in a calendar collection must not carry METHOD (RFC 4791 4.1).
   out.removeAllProperties('method')
 
+  // A block with no rules in it is no definition: ical.js reads it as UTC, and
+  // put in place of the generated one it had every reader take the event's
+  // times as UTC. The generated block stays then, and nothing is anchored to it.
   const zones = new Map<string, ICAL.Component>()
   for (const vtz of src.getAllSubcomponents('vtimezone')) {
     const id = vtz.getFirstPropertyValue('tzid')
-    if (typeof id === 'string') zones.set(id, vtz)
+    if (typeof id === 'string' && !hasNoRules(vtz)) zones.set(id, vtz)
   }
 
   const events = out.getAllSubcomponents('vevent')
@@ -265,13 +267,9 @@ function sameOccurrence(a: ICAL.Component, b: ICAL.Component): boolean {
 function instantOf(value: unknown): string {
   if (!(value instanceof ICAL.Time)) return String(value)
   if (value.isDate) return value.toString()
-  // A zone the file did not define reads as floating, its name left on the
-  // undeclared `timezone` field; an IANA name still resolves.
-  const tzid = (value as ICAL.Time & { timezone?: string }).timezone
-  if (tzid && value.zone?.tzid === 'floating' && IANAZone.isValidZone(tzid)) {
-    const { year, month, day, hour, minute, second } = value
-    return String(DateTime.fromObject({ year, month, day, hour, minute, second }, { zone: tzid }).toMillis())
-  }
+  // A zone the file left out or gave no rules is read by its name, as the pull reads it.
+  const zoned = unreadZoneInstant(value)
+  if (zoned?.isValid) return String(zoned.toMillis())
   return String(value.toUnixTime() * 1000)
 }
 
