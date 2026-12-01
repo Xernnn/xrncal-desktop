@@ -62,6 +62,7 @@
     "tests/calendar-read-failure.test.ts",
     "tests/dialog-focus.test.ts",
     "tests/lunar-next-dates.test.ts",
-    "tests/lunar-setting-label.test.ts"
+    "tests/lunar-setting-label.test.ts",
+    "tests/sync-result-toast.test.ts"
   ]
 }
