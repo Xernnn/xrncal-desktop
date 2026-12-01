@@ -137,7 +137,7 @@ Giao diện và cách dùng của xrncal theo One Calendar (Code Spark), app kh�
 </tr>
 </table>
 
-<sub>Tài khoản và sự kiện đều là dữ liệu bịa, chụp từ mã nguồn 0.2.0.</sub>
+<sub>Tài khoản và sự kiện đều là dữ liệu bịa, chụp từ mã nguồn 1.2.3.</sub>
 
 ---
 
