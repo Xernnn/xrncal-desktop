@@ -2,6 +2,7 @@ import React from 'react'
 import { Toaster as SonnerToaster, toast } from 'sonner'
 import { CheckCircle2, AlertCircle, AlertTriangle, Info } from 'lucide-react'
 import i18n from '../../i18n'
+import type { SyncResult } from '@shared/event-model'
 
 export { toast }
 
@@ -54,6 +55,25 @@ export function showFriendlyError(err: unknown, fallbackTitle?: string) {
   const title = fallbackTitle || i18n.t('friendly.fallback')
   const description = clean || i18n.t('friendly.tryAgain')
   toast.error(title, { description, action: copyAction(`${title}\n${description}`) })
+}
+
+/**
+ * What Sync now shows once its round is over, wherever it was pressed: a
+ * failure as an error, with what failed. `confirm` adds a toast when it
+ * worked, for the R key, which has no button of its own to stop spinning.
+ *
+ * Each place read the result its own way: R showed every one as "Sync
+ * complete", "Sync already in progress" and a server's 503 included; an
+ * account's Sync now showed nothing.
+ */
+export function showSyncResult(result: SyncResult, confirm = false): void {
+  if (!result.success) {
+    const title = i18n.t('toast.syncFailed')
+    const description = result.message || i18n.t('friendly.tryAgain')
+    toast.error(title, { description, action: copyAction(`${title}\n${description}`) })
+  } else if (confirm) {
+    toast.success(i18n.t('toast.syncDone'), { description: result.message || undefined })
+  }
 }
 
 /**

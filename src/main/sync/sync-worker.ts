@@ -4,7 +4,7 @@ import { SyncStateRepo } from '../db/repos/sync-state-repo'
 import { GoogleSyncEngine } from './google-sync-engine'
 import { MicrosoftSyncEngine } from './microsoft-sync-engine'
 import { CalDavSyncEngine } from './caldav-sync-engine'
-import { refreshDueSubscriptions } from '../subscriptions/ics-subscription'
+import { refreshAllSubscriptions, refreshDueSubscriptions } from '../subscriptions/ics-subscription'
 import { settleDefaultCalendar } from '../db/repos/default-calendar'
 import type { SyncStatus, SyncResult } from '@shared/event-model'
 import type { OAuthClient } from '@shared/oauth-client'
@@ -68,7 +68,10 @@ export class SyncWorker {
   /** Kick-off timer from start(); tracked so stop() can cancel it before it
    *  fires a sync against a database the app is in the middle of closing. */
   private startupTimer: NodeJS.Timeout | null = null
-  private isSyncing = false
+  /** The round running now, if any. */
+  private running: Promise<SyncResult> | null = null
+  /** A Sync now waiting for `running` to end, or running: presses meanwhile share it. */
+  private manual: Promise<SyncResult> | null = null
   /** When the last sync began (ms), so a focus soon after one does not start another. */
   private lastStartedAt = 0
   private lastSyncTime?: string
@@ -174,14 +177,46 @@ export class SyncWorker {
   }
 
   /**
-   * Trigger immediate two-way sync for Google, Microsoft, and CalDAV accounts
+   * Sync in the background: the poll, a window coming back, a change just
+   * saved, an account just connected. One that comes while a round runs
+   * shares that round rather than starting another on top.
    */
-  async triggerSync(): Promise<SyncResult> {
-    if (this.isSyncing) {
-      return { success: false, pulledCount: 0, pushedCount: 0, errorCount: 0, message: 'Sync already in progress' }
-    }
+  triggerSync(): Promise<SyncResult> {
+    return this.running ?? this.startRound(false)
+  }
 
-    this.isSyncing = true
+  /**
+   * Sync because the user asked to: Sync now, or R.
+   *
+   * During a background round this answered "Sync already in progress" as a
+   * failed result and synced nothing; the R key showed that as "Sync complete",
+   * the accounts page as "Sync failed". It now waits for that round to end and
+   * runs one of its own, which is what it reports: an edit made on the phone a
+   * moment ago is in it. It fetches every subscribed calendar too, not only
+   * those due (SUBSCRIPTION_REFRESH_MS).
+   */
+  syncNow(): Promise<SyncResult> {
+    this.manual ??= this.afterRunning().finally(() => {
+      this.manual = null
+    })
+    return this.manual
+  }
+
+  private async afterRunning(): Promise<SyncResult> {
+    while (this.running) await this.running.catch(() => undefined)
+    return this.startRound(true)
+  }
+
+  private startRound(allFeeds: boolean): Promise<SyncResult> {
+    const round = this.syncRound(allFeeds).finally(() => {
+      this.running = null
+    })
+    this.running = round
+    return round
+  }
+
+  /** One two-way sync of every Google, Microsoft and CalDAV account, and the subscribed calendars. */
+  private async syncRound(allFeeds: boolean): Promise<SyncResult> {
     this.lastStartedAt = Date.now()
     this.engineErrors = {}
     try {
@@ -197,8 +232,13 @@ export class SyncWorker {
           .syncAll(microsoft?.clientId, microsoft?.clientSecret)
           .catch((err) => this.engineFailure('Microsoft', err)),
         this.caldavEngine.syncAll().catch((err) => this.engineFailure('CalDAV', err)),
-        // Calendars subscribed to by link; each is fetched only when it is due.
-        refreshDueSubscriptions(this.db).catch(() => ({ pulledCount: 0, errorCount: 1 }))
+        // Calendars subscribed to by link; each is fetched only when it is due,
+        // unless the user asked for this sync.
+        (allFeeds ? refreshAllSubscriptions(this.db) : refreshDueSubscriptions(this.db)).catch((err) => ({
+          pulledCount: 0,
+          errorCount: 1,
+          problems: [describeError(err)]
+        }))
       ])
 
       const totalPulled = googleRes.pulledCount + msRes.pulledCount + caldavRes.pulledCount + feedsRes.pulledCount
@@ -233,17 +273,30 @@ export class SyncWorker {
         pulledCount: totalPulled,
         pushedCount: totalPushed,
         errorCount: totalErrors,
-        message: mt('sync.done', { pulled: totalPulled, pushed: totalPushed })
+        message:
+          totalErrors > 0
+            ? this.failureMessage(failures, feedsRes.problems, totalErrors)
+            : mt('sync.done', { pulled: totalPulled, pushed: totalPushed })
       }
     } catch (err) {
       this.lastError = describeError(err)
       log('error', `Sync failed: ${describeError(err)}`)
       return { success: false, pulledCount: 0, pushedCount: 0, errorCount: 1, message: this.lastError }
-    } finally {
-      // Always release, on every exit path: a flag left set makes every later
-      // poll return "sync already in progress" until the app is restarted.
-      this.isSyncing = false
     }
+  }
+
+  /**
+   * What a round that went wrong says: each account, provider or subscribed
+   * calendar that failed, and why ("Home: HTTP 503 Service Unavailable"). It
+   * said "Sync complete: pulled 0, pushed 0", under a "Sync failed" title.
+   */
+  private failureMessage(failures: Record<string, string>, feedProblems: string[], errorCount: number): string {
+    const names = new Map(new AccountsRepo(this.db).list().map((a) => [a.id, a.name]))
+    const problems = [
+      ...Object.entries(failures).map(([id, reason]) => `${names.get(id) ?? id}: ${reason}`),
+      ...feedProblems
+    ]
+    return problems.length > 0 ? problems.join('; ') : mt('sync.failed', { count: errorCount })
   }
 
   /**
@@ -254,7 +307,7 @@ export class SyncWorker {
 
     return {
       lastSyncTime: this.lastSyncTime,
-      isSyncing: this.isSyncing,
+      isSyncing: this.running !== null,
       lastError: this.lastError,
       pendingPushesCount: new SyncStateRepo(this.db).countPendingPushes(),
       connectedAccounts: accounts,
