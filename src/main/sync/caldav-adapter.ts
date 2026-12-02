@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { fetchWithTimeout, readTextWithin } from './http'
 import { generateIcs } from '../ics/write-ics'
-import { mergeServerCopy } from '../ics/merge-ics'
+import { mergeServerCopy, withoutChangesPastEnd } from '../ics/merge-ics'
 import { MAX_ICS_SIZE_BYTES, readsTheSame } from '../ics/parse-ics'
 import {
   parseCalDavMultistatus,
@@ -370,6 +370,35 @@ ${refs.join('\n')}
     return theirs && readsTheSame(theirs.ics, ics) ? theirs : null
   }
 
+  /**
+   * Take a series' changed dates past its end out of the resource at `href`
+   * (withoutChangesPastEnd), in the version read just before, and only that
+   * one (If-Match). 'cleaned' when it was written; 'nothing' when there was
+   * nothing to take out, or no resource; 'changed' when it changed between
+   * the read and the write, to try again; 'refused' when the server will not
+   * give or take it, or names no ETag to write against. A network failure or
+   * a server error throws, to be tried again.
+   */
+  async dropChangesPastEnd(href: string): Promise<'cleaned' | 'nothing' | 'changed' | 'refused'> {
+    const res = await this.request(href, 'GET', undefined, { Accept: 'text/calendar' })
+    if (res.status === 404 || res.status === 410) return 'nothing'
+    if (!res.ok) {
+      if (worthRetrying(res.status)) throw new Error(`CalDAV GET failed: HTTP ${res.status}`)
+      return 'refused'
+    }
+    const etag = res.headers.get('ETag')
+    const cleaned = withoutChangesPastEnd(await readTextWithin(res, res.url || href, MAX_ICS_SIZE_BYTES))
+    if (cleaned === null) return 'nothing'
+    if (!etag) return 'refused'
+    const put = await this.request(href, 'PUT', cleaned, { 'Content-Type': 'text/calendar; charset=utf-8', 'If-Match': etag })
+    if (put.status === 412) return 'changed'
+    if (!put.ok) {
+      if (worthRetrying(put.status)) throw new Error(`CalDAV PUT failed: HTTP ${put.status}`)
+      return 'refused'
+    }
+    return 'cleaned'
+  }
+
   /** A resource as the server has it now, with its ETag; null when the server will not give it. */
   async getIcs(href: string): Promise<{ ics: string; etag?: string } | null> {
     const res = await this.request(href, 'GET', undefined, { Accept: 'text/calendar' })
@@ -476,6 +505,11 @@ function resourceNameFor(uid: string): string {
     !/[ .]$/.test(uid) &&
     Buffer.byteLength(uid, 'utf8') <= RESOURCE_NAME_MAX_BYTES
   return usable ? encodeURIComponent(uid) : createHash('sha256').update(uid, 'utf8').digest('hex').slice(0, 40)
+}
+
+/** A status that may be gone by the next sync: the server busy or failing, or the sign-in refused. */
+function worthRetrying(status: number): boolean {
+  return status === 401 || status === 408 || status === 429 || status >= 500
 }
 
 /** The `response` elements of a REPORT multistatus, with absolute hrefs so they can be stored and PUT or DELETEd as-is. */
