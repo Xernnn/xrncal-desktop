@@ -789,6 +789,37 @@ WHERE calendar_id IN (
 UPDATE calendars SET subscription_refreshed_at = NULL WHERE subscription_url IS NOT NULL;
 `
 
+/**
+ * Until 1.2.4 a series ended here - "delete this and following", or an end
+ * date picked in the editor - was pushed to CalDAV with the changed dates it
+ * keeps past its end, which the phone shows as events of their own. A push
+ * leaves them out now, but a series not edited since still has them on the
+ * server. Each CalDAV series that may - it ends with an UNTIL and has a
+ * changed date on or after that UNTIL's day - is put down here once, and the
+ * next sync takes those dates out of its resource on the server
+ * (CalDavSyncEngine.cleanSeriesEnds), going by the server's own copy.
+ */
+export const MIGRATION_035_SQL = `
+CREATE TABLE IF NOT EXISTS series_end_cleanup (
+  event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE
+);
+
+INSERT OR IGNORE INTO series_end_cleanup (event_id)
+SELECT DISTINCT e.id
+FROM events e
+JOIN calendars c ON c.id = e.calendar_id
+JOIN accounts a ON a.id = c.account_id
+JOIN event_exceptions x ON x.master_event_id = e.id
+WHERE a.type = 'caldav'
+  AND c.is_read_only = 0
+  AND e.recurrence_id IS NULL
+  AND e.is_deleted = 0
+  AND e.lunar_rule IS NULL
+  AND e.provider_event_id IS NOT NULL
+  AND instr(upper(e.rrule), 'UNTIL=') > 0
+  AND replace(substr(x.original_start_utc, 1, 10), '-', '') >= substr(e.rrule, instr(upper(e.rrule), 'UNTIL=') + 6, 8);
+`
+
 /** Every migration in order: the one at index i is version i + 1. */
 const MIGRATIONS: readonly string[] = [
   MIGRATION_001_SQL,
@@ -824,7 +855,8 @@ const MIGRATIONS: readonly string[] = [
   MIGRATION_031_SQL,
   MIGRATION_032_SQL,
   MIGRATION_033_SQL,
-  MIGRATION_034_SQL
+  MIGRATION_034_SQL,
+  MIGRATION_035_SQL
 ]
 
 /** The newest migration this build knows: a restore refuses a backup made by

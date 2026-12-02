@@ -861,6 +861,50 @@ export class CalDavSyncEngine {
   }
 
   /**
+   * The one clean-up migration 035 asked for: the changed dates past a
+   * series' end, which a push from here no longer sends, taken out of the
+   * series' resource on the server too, so the phone stops showing them.
+   *
+   * It goes by the server's copy, read just before and written back only if
+   * it is still that version (CalDavAdapter.dropChangesPastEnd), with nothing
+   * else in it changed; the pull that follows reads it back here. A series with
+   * an edit or a conflict here waits: that push writes it whole, without them.
+   * A series is done once its resource has none (or is gone, or the server
+   * will not have it); one changed between the read and the write, or out of
+   * reach, is tried again at the next sync. Returns how many were written.
+   */
+  private async cleanSeriesEnds(calendarId: string, creds: CalDavCredentials): Promise<number> {
+    const series = this.db
+      .prepare(
+        `SELECT e.id, e.provider_event_id, e.dirty, e.has_conflict, e.is_deleted
+         FROM series_end_cleanup s JOIN events e ON e.id = s.event_id
+         WHERE e.calendar_id = ?`
+      )
+      .all<{ id: string; provider_event_id: string | null; dirty: number; has_conflict: number; is_deleted: number }>(calendarId)
+    if (series.length === 0) return 0
+
+    const adapter = new CalDavAdapter(creds)
+    const done = this.db.prepare('DELETE FROM series_end_cleanup WHERE event_id = ?')
+    let cleaned = 0
+    for (const row of series) {
+      if (row.dirty === 1 || row.has_conflict === 1 || row.is_deleted === 1) continue
+      let outcome: Awaited<ReturnType<CalDavAdapter['dropChangesPastEnd']>> = 'nothing'
+      if (row.provider_event_id) {
+        try {
+          outcome = await adapter.dropChangesPastEnd(row.provider_event_id)
+        } catch {
+          // Out of reach: the rest would be too. Next sync.
+          break
+        }
+      }
+      if (outcome === 'changed') continue
+      done.run(row.id)
+      if (outcome === 'cleaned') cleaned++
+    }
+    return cleaned
+  }
+
+  /**
    * Sync all connected CalDAV accounts
    */
   async syncAll(): Promise<SyncResult> {
@@ -896,17 +940,20 @@ export class CalDavSyncEngine {
           // One calendar failing - a server error on one collection - no longer
           // skips the calendars after it.
           try {
+            // Not the user's edits, so not counted among them; the pull below reads them back.
+            const cleaned = await this.cleanSeriesEnds(calId, creds)
             const pushRes = await this.pushDirtyEvents(calId, creds, acc.email || creds.username)
             totalPushed += pushRes.pushedCount
             totalErrors += pushRes.errorCount
             // Edits that cannot reach the server matter as much as a failed pull.
             if (pushRes.lastError) firstFailure ??= pushRes.lastError
+            const wrote = pushRes.pushedCount > 0 || cleaned > 0
 
             // A pull downloads the whole calendar, and polls run every 20 s. An
             // unchanged ctag, with nothing pushed since it was read, means the
             // server has nothing new. The ctag stored is the one read before the
             // pull, so a change landing mid-pull is fetched again next time.
-            if (ctag && pushRes.pushedCount === 0 && ctag === this.syncStateRepo.getSyncToken(calId)) {
+            if (ctag && !wrote && ctag === this.syncStateRepo.getSyncToken(calId)) {
               this.recordOutcome(calId, pushRes, 0)
               continue
             }
@@ -916,7 +963,7 @@ export class CalDavSyncEngine {
             // push, read before the pull: a change landing after it still
             // differs next time.
             let pulledAt = ctag
-            if (ctag && pushRes.pushedCount > 0) {
+            if (ctag && wrote) {
               pulledAt = (await new CalDavAdapter(creds).readCtag(calId).catch(() => undefined)) ?? ctag
             }
 
