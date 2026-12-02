@@ -184,11 +184,16 @@ export class CalDavAdapter {
   }
 
   /**
-   * Pull all ICS events from a calendar collection via CalDAV REPORT
+   * Pull all ICS events from a calendar collection via CalDAV REPORT.
+   * `withoutData` counts the resources listed with no calendar data: the pull
+   * cannot tell what they hold, so it must not read them as gone.
    */
-  async pullCalendarEvents(calendarUrl: string): Promise<{ rawIcsList: (CalDavItem & { ics: string })[] }> {
+  async pullCalendarEvents(
+    calendarUrl: string
+  ): Promise<{ rawIcsList: (CalDavItem & { ics: string })[]; withoutData: number }> {
     const items = await this.eventQuery(calendarUrl, true)
-    return { rawIcsList: items.filter((i): i is CalDavItem & { ics: string } => Boolean(i.ics)) }
+    const rawIcsList = items.filter((i): i is CalDavItem & { ics: string } => Boolean(i.ics))
+    return { rawIcsList, withoutData: items.length - rawIcsList.length }
   }
 
   /**
@@ -272,7 +277,10 @@ ${refs.join('\n')}
     // A 2xx that is not a multistatus - a captive portal's page, a proxy's, a
     // server answering empty on a fault - listed no events, and the pull took
     // that as every event deleted on the server and removed them all here.
-    if (!isMultistatus(xml)) {
+    // One cut short lists only the events before the cut, with the same
+    // effect on the rest: what is not listed is removed, so only a whole
+    // listing is one, as for the calendar list (discoverCalendars).
+    if (!isCompleteMultistatus(xml)) {
       throw new Error(`CalDAV event query got HTTP ${res.status} without a multistatus answer`)
     }
     return parseCalendarItems(xml, res.url || calendarUrl)

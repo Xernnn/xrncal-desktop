@@ -40,7 +40,7 @@ xrncal follows Electron's multi-process model with strict security boundaries.
 │                                                             │
 │  index.ts - lifecycle, single-instance lock, showMainWindow │
 │  ├── ipc.ts → registers the IPC handler groups              │
-│  ├── DB: sqlite-driver, database.ts (migrations 001-025),   │
+│  ├── DB: sqlite-driver, database.ts (migrations 001-034),   │
 │  │       repos/ (calendars, events, settings, sync-state)   │
 │  ├── Sync: sync-worker.ts → Google, Graph, CalDAV engines,  │
 │  │         and due .ics subscriptions                       │
@@ -84,8 +84,9 @@ User saves in the editor (or drags, resizes, deletes)
 
 ```
 SyncWorker: every 20 s while a window has focus, 10 min otherwise
-  (a poll during a round shares it; Sync now and R wait for it, then run their own
-   round, with every subscription, due or not)
+  (a poll during a round shares it; a change saved during one gets one more round
+   straight after it; Sync now and R wait for it, then run their own round, with every
+   subscription, due or not)
   → Google, Graph, CalDAV and due subscriptions run concurrently, each with its own .catch
   → per calendar: replies (rsvp_pending) → dirty pushes → pull
       Google: incremental via syncToken
@@ -103,9 +104,11 @@ SyncWorker: every 20 s while a window has focus, 10 min otherwise
 
 ```
 ReminderScheduler.tick() every 30 s
-  → occurrences from now to the longest reminder lead in use
-  → each occurrence's reminders: its own list, else the calendar's default
-    (Google), else the app setting - which applies only to writable calendars
+  → occurrences from a day back to the longest reminder lead in use (a date of a
+    series moved there from further away included)
+  → each occurrence's reminders: its own list, else, for a timed event, the
+    calendar's default (Google); nothing else rings - the app's default reminders
+    are only what a new event starts with, saved as its own list
   → a due reminder: OS notification (click → showMainWindow) + active list
   → REMINDERS.CHANGED → ReminderStack (join / open / snooze / dismiss)
 ```
