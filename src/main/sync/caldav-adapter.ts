@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { fetchWithTimeout, readTextWithin } from './http'
 import { generateIcs } from '../ics/write-ics'
 import { mergeServerCopy } from '../ics/merge-ics'
+import { MAX_ICS_SIZE_BYTES, readsTheSame } from '../ics/parse-ics'
 import {
   parseCalDavMultistatus,
   extractXmlText,
@@ -326,6 +327,8 @@ ${refs.join('\n')}
 
     if (!res.ok && res.status !== 201 && res.status !== 204) {
       if (res.status === 412) {
+        const landed = await this.alreadyHolds(eventUrl, icsContent)
+        if (landed) return { success: true, etag: landed.etag, href: eventUrl, body: landed.ics }
         return { success: false, conflict: true }
       }
       throw new Error(`CalDAV PUT failed: HTTP ${res.status}`)
@@ -342,9 +345,36 @@ ${refs.join('\n')}
       'Content-Type': 'text/calendar; charset=utf-8',
       ...(etag ? { 'If-Match': etag } : {})
     })
-    if (res.status === 412) return { success: false, conflict: true }
+    if (res.status === 412) {
+      const landed = await this.alreadyHolds(href, ics)
+      return landed ? { success: true, etag: landed.etag } : { success: false, conflict: true }
+    }
     if (!res.ok) throw new Error(`CalDAV PUT failed: HTTP ${res.status}`)
     return { success: true, etag: res.headers.get('ETag') || undefined }
+  }
+
+  /**
+   * The server's copy at `href` with its ETag, when it reads the same as `ics`
+   * (readsTheSame); null when it does not, or is not there.
+   *
+   * A PUT can reach the server while its answer never comes back: the laptop
+   * sleeps or the app quits mid-sync, or the server answers after the 30 s
+   * deadline. The row keeps the ETag it had, so the next sync's If-Match gets
+   * 412, and the edit showed as a conflict between two identical versions.
+   * The server's copy is not compared as text: the PUT carried a DTSTAMP and
+   * LAST-MODIFIED of its own, and a server may write a resource back in its own
+   * order (Radicale does).
+   */
+  async alreadyHolds(href: string, ics: string): Promise<{ ics: string; etag?: string } | null> {
+    const theirs = await this.getIcs(href)
+    return theirs && readsTheSame(theirs.ics, ics) ? theirs : null
+  }
+
+  /** A resource as the server has it now, with its ETag; null when the server will not give it. */
+  async getIcs(href: string): Promise<{ ics: string; etag?: string } | null> {
+    const res = await this.request(href, 'GET', undefined, { Accept: 'text/calendar' })
+    if (!res.ok) return null
+    return { ics: await readTextWithin(res, res.url || href, MAX_ICS_SIZE_BYTES), etag: res.headers.get('ETag') || undefined }
   }
 
   /**
