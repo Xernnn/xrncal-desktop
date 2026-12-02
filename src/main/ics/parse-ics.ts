@@ -368,3 +368,40 @@ export function parseIcsContent(icsContent: string, targetCalendarId: string): P
 
   return { events, exceptions, skipped }
 }
+
+/**
+ * Whether two copies of one resource say the same in everything xrncal reads
+ * of them: each VEVENT's title, text, place, times and zone, rule, EXDATEs,
+ * colour, link, reminders and guests - the series' and every changed date's.
+ * What a writer stamps afresh each time (DTSTAMP, LAST-MODIFIED, SEQUENCE),
+ * the order and folding of the lines (a server may write a resource back in
+ * its own), and what xrncal does not read are not compared. A copy with a
+ * VEVENT that could not be read is never the same.
+ */
+export function readsTheSame(a: string, b: string): boolean {
+  try {
+    const [x, y] = [parseIcsContent(a, ''), parseIcsContent(b, '')]
+    if (x.skipped > 0 || y.skipped > 0) return false
+    return JSON.stringify(readingOf(x)) === JSON.stringify(readingOf(y))
+  } catch {
+    return false
+  }
+}
+
+/** A parsed resource in one order, whatever order its file had. */
+function readingOf(parsed: ParsedIcsData): unknown {
+  const guests = (list: Attendee[] | undefined): Attendee[] | undefined =>
+    list && [...list].sort((p, q) => p.email.toLowerCase().localeCompare(q.email.toLowerCase()))
+  const byKey = <T>(list: T[], key: (item: T) => string): T[] => [...list].sort((p, q) => key(p).localeCompare(key(q)))
+  return {
+    events: byKey(parsed.events, (e) => `${e.uid ?? ''} ${e.dtStartUtc}`).map((e) => ({
+      ...e,
+      exdate: e.exdate?.split(',').sort().join(','),
+      attendees: guests(e.attendees)
+    })),
+    exceptions: byKey(parsed.exceptions, (x) => `${x.masterUid ?? ''} ${x.originalStartUtc}`).map((x) => ({
+      ...x,
+      attendees: guests(x.attendees)
+    }))
+  }
+}

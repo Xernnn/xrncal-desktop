@@ -202,6 +202,56 @@ describe('CalDAV resources without a series of their own', () => {
       expect(repo.listPendingRsvps(CAL)).toEqual([])
     })
 
+    describe('when the answer to the PUT was lost', () => {
+      // The server took the PUT and now holds `onServer`; the 412 is its If-Match failing.
+      const serve412 = (onServer: string) =>
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async (url: string, init?: RequestInit) => {
+            const method = init?.method ?? 'GET'
+            calls.push({ method, url, headers: (init?.headers ?? {}) as Record<string, string> })
+            if (method === 'PUT') return response(412)
+            if (method === 'GET') return response(200, onServer, { etag: '"landed"' })
+            return response(204)
+          })
+        )
+
+      it('takes the answer as sent when the server holds it', async () => {
+        items = [{ name: 'inv.ics', etag: '"1"', ics: calendar(occurrence('08'), occurrence('15')) }]
+        await pull()
+        const week15 = byTitle('Review 15').id
+        repo.respondToInvite(week15, 'declined')
+        // As the server wrote it back: its own line order, its own stamp.
+        const landed = calendar(occurrence('08'), occurrence('15', 'DECLINED'))
+          .replace(/DTSTAMP:20260101T000000Z/g, 'DTSTAMP:20260402T080000Z')
+          .replace(/(SUMMARY:Review 15)\r\n(ORGANIZER[^\r]*)/, '$2\r\n$1')
+        serve412(landed)
+        calls = []
+
+        await push()
+
+        expect(calls.map((c) => c.method)).toEqual(['PUT', 'GET'])
+        const row = db
+          .prepare('SELECT etag, dirty, has_conflict, rsvp_pending FROM events WHERE id = ?')
+          .get<{ etag: string; dirty: number; has_conflict: number; rsvp_pending: string | null }>(week15)
+        expect(row).toEqual({ etag: '"landed"', dirty: 0, has_conflict: 0, rsvp_pending: null })
+      })
+
+      it('still makes it a conflict when the server holds another answer', async () => {
+        items = [{ name: 'inv.ics', etag: '"1"', ics: calendar(occurrence('08'), occurrence('15')) }]
+        await pull()
+        const week15 = byTitle('Review 15').id
+        repo.respondToInvite(week15, 'declined')
+        serve412(calendar(occurrence('08'), occurrence('15', 'TENTATIVE')))
+
+        await push()
+
+        expect(db.prepare('SELECT has_conflict FROM events WHERE id = ?').get<{ has_conflict: number }>(week15)).toEqual({
+          has_conflict: 1
+        })
+      })
+    })
+
     it('takes one date out of the resource, and the resource away with the last', async () => {
       items = [{ name: 'inv.ics', etag: '"1"', ics: calendar(occurrence('08'), occurrence('15')) }]
       await pull()
