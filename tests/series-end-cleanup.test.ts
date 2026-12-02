@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { withoutChangesPastEnd } from '../src/main/ics/merge-ics'
+import { CalDavAdapter } from '../src/main/sync/caldav-adapter'
 
 /**
  * withoutChangesPastEnd: what migration 035's clean-up writes back to the
@@ -69,5 +70,34 @@ describe('withoutChangesPastEnd', () => {
     )!
     expect(dates(cleaned)).toEqual(['20261123'])
     expect(cleaned).toContain('UID:other@example.org')
+  })
+})
+
+describe('CalDavAdapter.dropChangesPastEnd', () => {
+  const adapter = new CalDavAdapter({ url: 'https://dav.example/alex/', username: 'alex', password: 'pw' })
+  const HREF = 'https://dav.example/alex/cal/gym.ics'
+  afterEach(() => vi.unstubAllGlobals())
+
+  const serve = (status: number, body: string) => {
+    const methods: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        methods.push(init?.method ?? 'GET')
+        return new Response(init?.method === 'GET' ? body : null, { status, headers: { etag: '"1"' } })
+      })
+    )
+    return methods
+  }
+
+  it('gives up on a resource it cannot read, rather than trying it at every sync', async () => {
+    const methods = serve(200, 'BEGIN:VCALENDAR\r\nnot a calendar')
+    await expect(adapter.dropChangesPastEnd(HREF)).resolves.toBe('refused')
+    expect(methods).toEqual(['GET'])
+  })
+
+  it('tries again later when the server is failing', async () => {
+    serve(503, '')
+    await expect(adapter.dropChangesPastEnd(HREF)).rejects.toThrow(/503/)
   })
 })
