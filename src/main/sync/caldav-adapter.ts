@@ -376,8 +376,8 @@ ${refs.join('\n')}
    * one (If-Match). 'cleaned' when it was written; 'nothing' when there was
    * nothing to take out, or no resource; 'changed' when it changed between
    * the read and the write, to try again; 'refused' when the server will not
-   * give or take it, or names no ETag to write against. A network failure or
-   * a server error throws, to be tried again.
+   * give or take it, it cannot be read, or the server names no ETag to write
+   * against. A network failure or a server error throws, to be tried again.
    */
   async dropChangesPastEnd(href: string): Promise<'cleaned' | 'nothing' | 'changed' | 'refused'> {
     const res = await this.request(href, 'GET', undefined, { Accept: 'text/calendar' })
@@ -387,7 +387,14 @@ ${refs.join('\n')}
       return 'refused'
     }
     const etag = res.headers.get('ETag')
-    const cleaned = withoutChangesPastEnd(await readTextWithin(res, res.url || href, MAX_ICS_SIZE_BYTES))
+    const text = await readTextWithin(res, res.url || href, MAX_ICS_SIZE_BYTES)
+    let cleaned: string | null
+    try {
+      cleaned = withoutChangesPastEnd(text)
+    } catch {
+      // It will not read any better at the next sync.
+      return 'refused'
+    }
     if (cleaned === null) return 'nothing'
     if (!etag) return 'refused'
     const put = await this.request(href, 'PUT', cleaned, { 'Content-Type': 'text/calendar; charset=utf-8', 'If-Match': etag })
