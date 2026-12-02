@@ -88,8 +88,9 @@ port with a throwaway store, and goes through the app's own code: the connect ha
 server address alone), then `CalDavSyncEngine.syncAll()` as each poll runs it. It checks an event made
 here reaching the server with its zone, reminder and Vietnamese text, edits each way, an event another
 client created under a name of its own, deletions each way, a series with a moved and a deleted week
-as a second computer reads it back, undoing that delete, a conflict, and that an unchanged calendar
-costs one PROPFIND. `npm run test` leaves it out: unit tests need no network. Set
+as a second computer reads it back, undoing that delete, a conflict, a push whose answer was lost
+(taken as sent, not as a conflict), migration 035's one-off clean-up of a series' changed dates past
+its end, and that an unchanged calendar costs one PROPFIND. `npm run test` leaves it out: unit tests need no network. Set
 `XRNCAL_RADICALE_LOG=info` to see what the server makes of each request (and the body of any PUT it
 refuses).
 
