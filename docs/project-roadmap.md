@@ -1,7 +1,7 @@
 # xrncal — Project Roadmap
 
-**Last updated:** 2026-11-27  
-**Current version:** 1.2.0 (in package.json; no release published yet)
+**Last updated:** 2026-12-02  
+**Current version:** 1.2.3 (in package.json; no release published yet)
 
 ---
 
@@ -230,7 +230,6 @@ The following ideas are outside the current URD scope and require a URD change b
 |------|-------|
 | macOS support | Out of scope (URD §6). Electron supports it; requires separate packager config and safeStorage behavior check. |
 | Near-real-time sync (push) | Google / Graph push notifications via webhooks; currently polling-only. |
-| Multi-year cache expansion | Currently pulls a bounded window. Full history requires a configurable cache depth. |
 | `.deb` / Fedora RPM packaging | Follow-on after AppImage is validated. |
 | CalDAV self-signed TLS UI | Planned in the URD, never implemented: self-signed servers are simply refused by Node's TLS. |
 | Code signing | The release workflow signs once a certificate is configured (`docs/deployment-guide.md`); none is yet, so SmartScreen still warns. |
@@ -247,4 +246,5 @@ The following ideas are outside the current URD scope and require a URD change b
 | 0.2.0 | First published release: everything above plus the everyday-use work (tray, welcome, right-click menus, sign-in in official builds), live Google and Microsoft OAuth tested from the installers. "Daily driver" gate. |
 | 0.3.0 | iCloud CalDAV best-effort validated. Fedora AppImage. |
 | 1.0.0 | Stable release after daily driver validation on both OS targets. |
-| 1.2.0 | Now (2026-11): the number says how far along the app is - 1.0 once it has replaced what it was built to replace and is used every day. Not yet published as a release. |
+| 1.2.0 | 2026-11: the number says how far along the app is - 1.0 once it has replaced what it was built to replace and is used every day. Not yet published as a release. |
+| 1.2.3 | Now (2026-12): 1.2.1-1.2.3 are fixes (calendars deleted on the server, native Wayland, time zones without rules, series edits, ten all-day rows). |

@@ -3,6 +3,7 @@ import { inclusiveEndToExclusiveDate } from '@shared/all-day'
 import type { Attendee, Calendar, CalendarEvent, EventException } from '@shared/event-model'
 import { remindersForProvider, type EventReminder } from '@shared/reminders'
 import { localStamp, vtimezoneLines, writableZone } from './vtimezone'
+import { seriesEndMs } from '@shared/series-update'
 
 function formatIcsDateTime(isoUtc: string, isAllDay: boolean): string {
   const dt = DateTime.fromISO(isoUtc, { zone: 'utc' })
@@ -250,7 +251,14 @@ export function generateIcs(
     lines.push('END:VEVENT')
 
     // Append recurrence exceptions (RECURRENCE-ID); cancelled ones are EXDATEs above.
-    const eventExceptions = (exceptionsByMaster.get(event.id) || []).filter((ex) => !ex.isCancelled)
+    // A change to a date past the series' end is left out. Kept here, it is
+    // what an undo of "this and following" brings back; sent, it reached the
+    // server as an override of no date of the series, which the phone (as RFC
+    // 5545 allows) showed as an event of its own - deleted here, there still.
+    const endMs = event.rrule ? seriesEndMs(event.rrule, event.allDay) : null
+    const eventExceptions = (exceptionsByMaster.get(event.id) || []).filter(
+      (ex) => !ex.isCancelled && (endMs === null || Date.parse(ex.originalStartUtc) <= endMs)
+    )
     for (const ex of eventExceptions) {
       lines.push('BEGIN:VEVENT')
       lines.push(uidLine(event.uid))

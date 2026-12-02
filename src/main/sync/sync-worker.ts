@@ -72,6 +72,8 @@ export class SyncWorker {
   private running: Promise<SyncResult> | null = null
   /** A Sync now waiting for `running` to end, or running: presses meanwhile share it. */
   private manual: Promise<SyncResult> | null = null
+  /** The round after `running` that changes saved during it wait for, if any. */
+  private followUp: Promise<SyncResult> | null = null
   /** When the last sync began (ms), so a focus soon after one does not start another. */
   private lastStartedAt = 0
   private lastSyncTime?: string
@@ -186,6 +188,21 @@ export class SyncWorker {
   }
 
   /**
+   * Sync because something was saved here: an event, a calendar's colour, an
+   * account just connected. A round running now may have sent that calendar
+   * already, so the change gets one more round straight after it; it used to
+   * join the round and wait for the next poll, ten minutes once the window was
+   * closed to the tray. Changes saved meanwhile share that one round.
+   */
+  syncChange(): Promise<SyncResult> {
+    if (!this.running) return this.startRound(false)
+    this.followUp ??= this.afterRunning(false).finally(() => {
+      this.followUp = null
+    })
+    return this.followUp
+  }
+
+  /**
    * Sync because the user asked to: Sync now, or R.
    *
    * During a background round this answered "Sync already in progress" as a
@@ -196,15 +213,15 @@ export class SyncWorker {
    * those due (SUBSCRIPTION_REFRESH_MS).
    */
   syncNow(): Promise<SyncResult> {
-    this.manual ??= this.afterRunning().finally(() => {
+    this.manual ??= this.afterRunning(true).finally(() => {
       this.manual = null
     })
     return this.manual
   }
 
-  private async afterRunning(): Promise<SyncResult> {
+  private async afterRunning(allFeeds: boolean): Promise<SyncResult> {
     while (this.running) await this.running.catch(() => undefined)
-    return this.startRound(true)
+    return this.startRound(allFeeds)
   }
 
   private startRound(allFeeds: boolean): Promise<SyncResult> {

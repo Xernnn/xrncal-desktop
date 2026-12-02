@@ -1,8 +1,8 @@
 # xrncal — Codebase Summary
 
 **Last updated:** 2026-11-27  
-**Version:** 1.2.0  
-**Build status:** 1,420 tests in 153 files passing, 0 TypeScript errors, 0 lint errors, clean production build. CI (`.github/workflows/ci.yml`) runs lint + typecheck + tests + build on every push and PR; a `v*` tag runs `.github/workflows/release.yml`.
+**Version:** 1.2.3  
+**Build status:** about 1,500 tests in 167 files passing, 0 TypeScript errors, 0 lint errors, clean production build. CI (`.github/workflows/ci.yml`) runs lint + typecheck + tests + build on every push and PR; a `v*` tag runs `.github/workflows/release.yml`.
 
 ---
 
@@ -26,7 +26,7 @@ xrncal/
 │   │   │   ├── database.ts      # initDatabase, runMigrations (inline 001-029), seedDefaultData
 │   │   │   ├── sqlite-driver.ts # ISqliteDatabase abstraction (node:sqlite / better-sqlite3)
 │   │   │   ├── backup.ts        # VACUUM INTO snapshot for Settings → Back up database
-│   │   │   ├── migrations/      # Reference copies of the inline migrations (001-027)
+│   │   │   ├── migrations/      # Reference copies of inline migrations 001-029 (030-034 are inline only)
 │   │   │   └── repos/           # accounts, calendars, events, settings, sync-state, detach-account
 │   │   ├── holidays/            # Generated holiday calendars, extended at startup
 │   │   ├── subscriptions/       # ics-subscription.ts: fetch, store and refresh feeds
@@ -138,7 +138,7 @@ xrncal/
 │       ├── locale-defaults.ts   # A new profile's language, clock and week start from the computer's locale
 │       ├── zone-history.ts      # Where the user was, from when: the zone of an event saved without one; moves added as the computer's zone changes
 │       └── ipc-contract.ts      # IPC_CHANNELS constants and XrncalAPI interface
-├── tests/                       # Vitest unit tests (1,420 tests / 153 files); e2e/ drives the built app
+├── tests/                       # Vitest unit tests (about 1,500 tests / 167 files); e2e/ drives the built app
 │   ├── integration/             # CalDAV sync against a real Radicale (`npm run test:caldav`, not in `npm run test`)
 │   └── stubs/electron.ts        # `electron` module stub for main-process tests
 └── docs/
@@ -297,7 +297,7 @@ Key types: `CalendarEvent`, `ExpandedOccurrence`, `Calendar`, `CalendarAccount`,
 
 ---
 
-## Database Schema (29 migrations)
+## Database Schema (34 migrations)
 
 Applied by `runMigrations()` from the inline constants in `src/main/db/database.ts`, each in one
 transaction with the row recording it; the files in `src/main/db/migrations/` are reference copies.
@@ -349,8 +349,8 @@ tests/
 └── undo-restore.test.ts           # Bringing a deleted event back, before and after its push
 ```
 
-**Total: 1,420 unit tests across 153 files, all passing**, plus 31 Playwright tests in `e2e/` that
-drive the built app and 33 in `tests/integration/` that sync with a real Radicale server
+**Total: about 1,500 unit tests across 167 files, all passing**, plus 31 Playwright tests in `e2e/` that
+drive the built app and 37 in `tests/integration/` that sync with a real Radicale server
 (`docs/deployment-guide.md`, "Running Tests").
 
 Main-process tests run in plain Node; the `electron` module is aliased to
@@ -365,7 +365,7 @@ listed in `tsconfig.web.json`'s `include`) are typechecked there; all others und
 
 | Package | Role |
 |---------|------|
-| `electron` 35+ | Cross-platform desktop shell |
+| `electron` 44 | Cross-platform desktop shell |
 | `electron-vite` | Build + dev server |
 | `react` 19 | Renderer UI |
 | `tailwindcss` 4 | Styling |
