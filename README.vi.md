@@ -255,6 +255,7 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 - Gõ thời gian ngay vào tiêu đề: "Họp 3h chiều thứ 6", "Ăn trưa mai 12h30", "Chạy bộ 6h sáng hàng ngày" tự điền ngày, giờ và lặp lại, tiêu đề lưu không kèm những chữ đó; nút × giữ nguyên tiêu đề như đã gõ
 - Lặp lại: lần này / từ đây trở đi / cả chuỗi; một ngày của chuỗi, hoặc phần còn lại, chuyển được sang lịch khác
 - Xoá thì hiện nút Hoàn tác thay vì hỏi trước, và `Ctrl+Z` hoàn tác lần di chuyển, đổi độ dài, sao chép hoặc xoá
+- Đến ngày bất kỳ: `Ctrl+G` hoặc bấm vào tên tháng, rồi gõ "15/3/2024", "tháng 3 2023", "thứ 6 tuần sau" hay "tết 2024"
 - In tuần hoặc tháng, hay lưu thành PDF: một trang A4, có cả âm lịch
 - Sự kiện nhiều ngày, cả ngày, số tuần ISO; tuần bắt đầu từ Thứ hai, Chủ nhật hoặc Thứ bảy
 - Múi giờ thứ hai cạnh cột giờ cho lịch xuyên quốc gia
@@ -294,7 +295,7 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 **Chỗ làm việc**
 - Vẫn chạy ở khay hệ thống khi đóng cửa sổ, và có thể khởi động cùng máy, nên nhắc nhở luôn kêu (`Ctrl+Q` để thoát)
 - Cửa sổ mini luôn-trên-cùng từ khay hệ thống
-- Nhắc nhở cho từng sự kiện (kể cả cả ngày), có báo lại và nút Tham gia; báo lại và các thẻ nhắc đang hiện vẫn còn sau khi khởi động lại
+- Nhắc nhở cho từng sự kiện (kể cả cả ngày), có nút Tham gia và báo lại bằng một cú bấm theo thời gian chọn trong Cài đặt (5 phút đến 1 giờ, mặc định 10 như trên điện thoại); báo lại và các thẻ nhắc đang hiện vẫn còn sau khi khởi động lại
 - Theme sáng / tối / theo hệ thống, màu nhấn, và ảnh nền (bốn ảnh có sẵn, hoặc ảnh của bạn) có làm mờ và làm tối
 - Tìm kiếm không cần gõ dấu ("hop" ra "họp"), gợi ý tiêu đề từ lịch sử của bạn
 - Ô Địa điểm gợi ý những nơi bạn đã dùng khi đang gõ, không cần gõ dấu ("ca phe" ra "Cà phê")
@@ -315,6 +316,7 @@ các sự kiện đang hiển thị; mọi phím còn lại tác động lên s�
 | Phím | Việc |
 | --- | --- |
 | `T` | Về hôm nay |
+| `Ctrl+G` | Đến một ngày (hoặc bấm vào tên của tháng, tuần đang xem) |
 | `←` `K` · `→` `J` | Kỳ trước · kỳ kế tiếp (hoặc `PgUp` / `PgDn`) |
 | `1` `2` `3` `4` `5` | Ngày · Tuần · Tháng · Năm · Danh sách (hoặc `D` `W` `M` `Y` `L`) |
 | `↑` `↓` | Sự kiện trước · sự kiện kế tiếp |
