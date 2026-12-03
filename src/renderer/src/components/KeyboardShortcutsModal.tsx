@@ -27,6 +27,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
       title: t('shortcuts.navGroup'),
       shortcuts: [
         { keys: ['T'], description: t('shortcuts.goToday') },
+        { keys: ['Ctrl + G'], description: t('shortcuts.goToDate') },
         { keys: ['←', 'K', 'PgUp'], description: t('shortcuts.prevPeriod') },
         { keys: ['→', 'J', 'PgDn'], description: t('shortcuts.nextPeriod') }
       ]

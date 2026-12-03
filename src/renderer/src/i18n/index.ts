@@ -510,6 +510,7 @@ export const resources = {
         viewsGroup: 'Views',
         actionsGroup: 'Actions',
         goToday: 'Go to Today',
+        goToDate: 'Go to date',
         prevPeriod: 'Previous period',
         nextPeriod: 'Next period',
         dayView: 'Day view',
@@ -591,6 +592,9 @@ export const resources = {
         connectTitle: 'Add your calendars',
         next: 'Next',
         notNow: 'Not now'
+      },
+      jump: {
+        title: 'Go to date'
       },
       search: {
         placeholder: 'Search (Ctrl+K)',
@@ -1182,6 +1186,7 @@ export const resources = {
         viewsGroup: 'Chuyển đổi giao diện',
         actionsGroup: 'Các thao tác',
         goToday: 'Về Hôm nay',
+        goToDate: 'Đến ngày',
         prevPeriod: 'Thời gian trước đó',
         nextPeriod: 'Thời gian kế tiếp',
         dayView: 'Xem theo Ngày',
@@ -1263,6 +1268,9 @@ export const resources = {
         connectTitle: 'Thêm lịch của bạn',
         next: 'Tiếp',
         notNow: 'Để sau'
+      },
+      jump: {
+        title: 'Đến ngày'
       },
       search: {
         placeholder: 'Tìm kiếm (Ctrl+K)',

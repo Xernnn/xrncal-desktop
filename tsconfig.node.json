@@ -75,6 +75,7 @@
     "tests/sync-result-toast.test.ts",
     "tests/toaster-theme.test.ts",
     "tests/all-day-strip.test.ts",
-    "tests/undo-series-from-first-date.test.ts"
+    "tests/undo-series-from-first-date.test.ts",
+    "tests/jump-to-date-dialog.test.ts"
   ]
 }
