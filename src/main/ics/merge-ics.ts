@@ -1,6 +1,7 @@
 import ICAL from 'ical.js'
 import type { AttendeeResponseStatus } from '@shared/event-model'
 import { normalizeReminders, type EventReminder } from '@shared/reminders'
+import { seriesEndMs } from '@shared/series-update'
 import { alarmAsReminder, hasNoRules, unreadZoneInstant } from './parse-ics'
 
 /**
@@ -162,6 +163,42 @@ export function answerOccurrences(
     }
   }
   return { ics: root.getAllSubcomponents('vevent').length > 0 ? root.toString() : null, changed }
+}
+
+/**
+ * A resource without its series' changed dates past the series' end, or null
+ * when it has none: no series, one that runs on or ends with a COUNT, or no
+ * changed date after its UNTIL. Nothing else in it is touched.
+ *
+ * Until 1.2.4 a series ended here ("delete this and following", or an end
+ * date picked in the editor) was pushed with every changed date it had kept,
+ * those after the end included. Such a date is no date of the series; the
+ * phone showed each as an event of its own. The end is read as generateIcs()
+ * reads it when it leaves them out (seriesEndMs), so what is taken out here
+ * is what a push from here no longer sends.
+ */
+export function withoutChangesPastEnd(ics: string): string | null {
+  const root = new ICAL.Component(ICAL.parse(ics))
+  const events = root.getAllSubcomponents('vevent')
+  const series = events.find((e) => !e.hasProperty('recurrence-id'))
+  const rule = series?.getFirstPropertyValue('rrule')
+  if (!series || !rule) return null
+  const start = series.getFirstPropertyValue('dtstart')
+  const endMs = seriesEndMs(String(rule), start instanceof ICAL.Time && start.isDate)
+  if (endMs === null) return null
+  const uid = series.getFirstPropertyValue('uid')
+  const past = events.filter(
+    (e) => e !== series && e.getFirstPropertyValue('uid') === uid && occurrenceMs(e.getFirstPropertyValue('recurrence-id')) > endMs
+  )
+  if (past.length === 0) return null
+  for (const e of past) root.removeSubcomponent(e)
+  return root.toString()
+}
+
+/** The moment a RECURRENCE-ID stands for, as the pull stores it: a date at UTC midnight. NaN for anything else. */
+function occurrenceMs(value: unknown): number {
+  if (!(value instanceof ICAL.Time)) return NaN
+  return value.isDate ? Date.UTC(value.year, value.month - 1, value.day) : Number(instantOf(value))
 }
 
 function sameRecurrence(value: unknown, iso: string): boolean {

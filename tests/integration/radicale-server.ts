@@ -7,7 +7,8 @@ import { join } from 'node:path'
 /**
  * Vitest global setup for `npm run test:caldav`: a real Radicale on a free
  * local port, with five users (`alice` / `wonderland`, `bob` / `builder`,
- * `alex` / `correct-horse`, `dana` / `tea-and-toast`, `erin` / `pen-and-ink`)
+ * `alex` / `correct-horse`, `dana` / `tea-and-toast`, `erin` / `pen-and-ink`,
+ * `fran` / `salt-and-pepper`, `gil` / `thyme-and-honey`)
  * and an empty store that is thrown away afterwards. The tests get its address from `inject('radicaleUrl')`.
  *
  * Radicale is a Python program: `pip install radicale`, or point
@@ -36,6 +37,12 @@ export const RADICALE_PASSWORD_4 = 'tea-and-toast'
 /** A fifth, for a fifth. */
 export const RADICALE_USER_5 = 'erin'
 export const RADICALE_PASSWORD_5 = 'pen-and-ink'
+/** A sixth, for a sixth. */
+export const RADICALE_USER_6 = 'fran'
+export const RADICALE_PASSWORD_6 = 'salt-and-pepper'
+/** A seventh, for a seventh. */
+export const RADICALE_USER_7 = 'gil'
+export const RADICALE_PASSWORD_7 = 'thyme-and-honey'
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -75,7 +82,9 @@ export default async function setup({ provide }: { provide: (key: 'radicaleUrl',
       [RADICALE_USER_2, RADICALE_PASSWORD_2],
       [RADICALE_USER_3, RADICALE_PASSWORD_3],
       [RADICALE_USER_4, RADICALE_PASSWORD_4],
-      [RADICALE_USER_5, RADICALE_PASSWORD_5]
+      [RADICALE_USER_5, RADICALE_PASSWORD_5],
+      [RADICALE_USER_6, RADICALE_PASSWORD_6],
+      [RADICALE_USER_7, RADICALE_PASSWORD_7]
     ]
       .map(([user, password]) => `${user}:${password}\n`)
       .join('')

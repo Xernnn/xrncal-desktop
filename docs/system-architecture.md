@@ -40,7 +40,7 @@ xrncal follows Electron's multi-process model with strict security boundaries.
 │                                                             │
 │  index.ts - lifecycle, single-instance lock, showMainWindow │
 │  ├── ipc.ts → registers the IPC handler groups              │
-│  ├── DB: sqlite-driver, database.ts (migrations 001-034),   │
+│  ├── DB: sqlite-driver, database.ts (migrations 001-035),   │
 │  │       repos/ (calendars, events, settings, sync-state)   │
 │  ├── Sync: sync-worker.ts → Google, Graph, CalDAV engines,  │
 │  │         and due .ics subscriptions                       │
@@ -225,7 +225,9 @@ file saved last, so the renderer never names a path.
 
 Each engine (`src/main/sync/*-sync-engine.ts`) follows the same pattern: list
 the account's calendars, then per calendar deliver pending replies, push dirty
-rows (with `If-Match`; a 412 parks the row as a conflict), and pull. Provider
+rows (with `If-Match`; a 412 parks the row as a conflict, unless the CalDAV
+server's copy already reads the same as what is sent - the answer to an earlier
+PUT was lost - when it is taken as sent), and pull. Provider
 JSON is normalized by the `*-event-mapper.ts` modules and never reaches SQLite
 or the renderer.
 

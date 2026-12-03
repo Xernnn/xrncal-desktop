@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { fetchWithTimeout, readTextWithin } from './http'
 import { generateIcs } from '../ics/write-ics'
-import { mergeServerCopy } from '../ics/merge-ics'
+import { mergeServerCopy, withoutChangesPastEnd } from '../ics/merge-ics'
+import { MAX_ICS_SIZE_BYTES, readsTheSame } from '../ics/parse-ics'
 import {
   parseCalDavMultistatus,
   extractXmlText,
@@ -326,6 +327,8 @@ ${refs.join('\n')}
 
     if (!res.ok && res.status !== 201 && res.status !== 204) {
       if (res.status === 412) {
+        const landed = await this.alreadyHolds(eventUrl, icsContent)
+        if (landed) return { success: true, etag: landed.etag, href: eventUrl, body: landed.ics }
         return { success: false, conflict: true }
       }
       throw new Error(`CalDAV PUT failed: HTTP ${res.status}`)
@@ -342,9 +345,72 @@ ${refs.join('\n')}
       'Content-Type': 'text/calendar; charset=utf-8',
       ...(etag ? { 'If-Match': etag } : {})
     })
-    if (res.status === 412) return { success: false, conflict: true }
+    if (res.status === 412) {
+      const landed = await this.alreadyHolds(href, ics)
+      return landed ? { success: true, etag: landed.etag } : { success: false, conflict: true }
+    }
     if (!res.ok) throw new Error(`CalDAV PUT failed: HTTP ${res.status}`)
     return { success: true, etag: res.headers.get('ETag') || undefined }
+  }
+
+  /**
+   * The server's copy at `href` with its ETag, when it reads the same as `ics`
+   * (readsTheSame); null when it does not, or is not there.
+   *
+   * A PUT can reach the server while its answer never comes back: the laptop
+   * sleeps or the app quits mid-sync, or the server answers after the 30 s
+   * deadline. The row keeps the ETag it had, so the next sync's If-Match gets
+   * 412, and the edit showed as a conflict between two identical versions.
+   * The server's copy is not compared as text: the PUT carried a DTSTAMP and
+   * LAST-MODIFIED of its own, and a server may write a resource back in its own
+   * order (Radicale does).
+   */
+  async alreadyHolds(href: string, ics: string): Promise<{ ics: string; etag?: string } | null> {
+    const theirs = await this.getIcs(href)
+    return theirs && readsTheSame(theirs.ics, ics) ? theirs : null
+  }
+
+  /**
+   * Take a series' changed dates past its end out of the resource at `href`
+   * (withoutChangesPastEnd), in the version read just before, and only that
+   * one (If-Match). 'cleaned' when it was written; 'nothing' when there was
+   * nothing to take out, or no resource; 'changed' when it changed between
+   * the read and the write, to try again; 'refused' when the server will not
+   * give or take it, it cannot be read, or the server names no ETag to write
+   * against. A network failure or a server error throws, to be tried again.
+   */
+  async dropChangesPastEnd(href: string): Promise<'cleaned' | 'nothing' | 'changed' | 'refused'> {
+    const res = await this.request(href, 'GET', undefined, { Accept: 'text/calendar' })
+    if (res.status === 404 || res.status === 410) return 'nothing'
+    if (!res.ok) {
+      if (worthRetrying(res.status)) throw new Error(`CalDAV GET failed: HTTP ${res.status}`)
+      return 'refused'
+    }
+    const etag = res.headers.get('ETag')
+    const text = await readTextWithin(res, res.url || href, MAX_ICS_SIZE_BYTES)
+    let cleaned: string | null
+    try {
+      cleaned = withoutChangesPastEnd(text)
+    } catch {
+      // It will not read any better at the next sync.
+      return 'refused'
+    }
+    if (cleaned === null) return 'nothing'
+    if (!etag) return 'refused'
+    const put = await this.request(href, 'PUT', cleaned, { 'Content-Type': 'text/calendar; charset=utf-8', 'If-Match': etag })
+    if (put.status === 412) return 'changed'
+    if (!put.ok) {
+      if (worthRetrying(put.status)) throw new Error(`CalDAV PUT failed: HTTP ${put.status}`)
+      return 'refused'
+    }
+    return 'cleaned'
+  }
+
+  /** A resource as the server has it now, with its ETag; null when the server will not give it. */
+  async getIcs(href: string): Promise<{ ics: string; etag?: string } | null> {
+    const res = await this.request(href, 'GET', undefined, { Accept: 'text/calendar' })
+    if (!res.ok) return null
+    return { ics: await readTextWithin(res, res.url || href, MAX_ICS_SIZE_BYTES), etag: res.headers.get('ETag') || undefined }
   }
 
   /**
@@ -446,6 +512,11 @@ function resourceNameFor(uid: string): string {
     !/[ .]$/.test(uid) &&
     Buffer.byteLength(uid, 'utf8') <= RESOURCE_NAME_MAX_BYTES
   return usable ? encodeURIComponent(uid) : createHash('sha256').update(uid, 'utf8').digest('hex').slice(0, 40)
+}
+
+/** A status that may be gone by the next sync: the server busy or failing, or the sign-in refused. */
+function worthRetrying(status: number): boolean {
+  return status === 401 || status === 408 || status === 429 || status >= 500
 }
 
 /** The `response` elements of a REPORT multistatus, with absolute hrefs so they can be stored and PUT or DELETEd as-is. */

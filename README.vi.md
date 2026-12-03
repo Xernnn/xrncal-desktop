@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2.4-5865F2?style=flat-square" alt="Phiên bản 1.2.4">
+  <img src="https://img.shields.io/badge/version-1.2.5-5865F2?style=flat-square" alt="Phiên bản 1.2.5">
   <img src="https://img.shields.io/badge/Windows-10%2F11-1A73E8?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Linux-AppImage-34C77B?style=flat-square" alt="Linux">
   <img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square" alt="Electron">
@@ -62,7 +62,7 @@ Google Calendar, Microsoft 365 / Outlook.com và CalDAV (iCloud, Nextcloud, Syno
 
 ### 4. Xung đột được nói thẳng, không ghi đè im lặng
 
-Mọi update/delete đều gửi kèm precondition `If-Match`. Máy chủ trả `412` nghĩa là bản trên đó đã đổi: hàng đó được đánh dấu xung đột, **loại khỏi hàng đợi đẩy** và hiện ra để bạn chọn — thay vì thử lại rồi thất bại mãi mãi, hoặc đè mất thay đổi của người khác.
+Mọi update/delete đều gửi kèm precondition `If-Match`. Máy chủ trả `412` nghĩa là bản trên đó đã đổi: hàng đó được đánh dấu xung đột, **loại khỏi hàng đợi đẩy** và hiện ra để bạn chọn — thay vì thử lại rồi thất bại mãi mãi, hoặc đè mất thay đổi của người khác. Nếu bản CalDAV trên máy chủ đã đúng như bản đang gửi (câu trả lời của lần đẩy trước bị mất), `412` được coi là đã gửi xong, không phải xung đột.
 
 ### 5. Token nằm trong OS secret store, và fail closed
 
@@ -143,7 +143,7 @@ Giao diện và cách dùng của xrncal theo One Calendar (Code Spark), app kh�
 
 ## Cài đặt
 
-Chưa có bản release nào: phiên bản 1.2.4 đã nằm trong `package.json`, và workflow release đã sẵn sàng. Trong lúc chờ, hãy [tự build](#tự-build).
+Chưa có bản release nào: phiên bản 1.2.5 đã nằm trong `package.json`, và workflow release đã sẵn sàng. Trong lúc chờ, hãy [tự build](#tự-build).
 
 Bản release sẽ nằm ở **[Releases](https://github.com/Xernnn/xrncal-desktop/releases/latest)**, gồm:
 
@@ -373,7 +373,7 @@ flowchart LR
 | --- | --- | --- |
 | Renderer | `src/renderer` | React 19, 5 view, editor, i18n, theme, cửa sổ mini (`#mini`) |
 | Preload | `src/preload` | `window.xrncal` có type, sandbox bật |
-| Main | `src/main` | SQLite và 34 migration, OAuth, sync, tray, thông báo, sao lưu, cập nhật |
+| Main | `src/main` | SQLite và 35 migration, OAuth, sync, tray, thông báo, sao lưu, cập nhật |
 | Shared | `src/shared` | `CalendarEvent`, `XrncalAPI`, âm lịch, ngày lễ, lặp lại, đọc ngày giờ trong tiêu đề |
 
 Renderer **không bao giờ** import `src/main`; IPC là cây cầu duy nhất, và mọi channel được khai báo tập trung trong `src/shared/ipc-contract.ts`. Chỉ yêu cầu đến từ chính trang của app mới được trả lời. Lịch chỉ đọc (ngày lễ, lịch `.ics` đăng ký) bị chặn ghi ngay ở tầng repo, không phải ở UI. Bản đóng gói tắt chế độ chạy như Node, `NODE_OPTIONS` và inspector của Electron, và không chịu chạy khi có cổng debug.
