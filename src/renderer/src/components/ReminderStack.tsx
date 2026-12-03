@@ -1,19 +1,21 @@
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bell, X } from 'lucide-react'
+import { Bell, ChevronDown, X } from 'lucide-react'
 import type { ActiveReminder } from '@shared/ipc-contract'
 import type { Calendar, ExpandedOccurrence } from '@shared/event-model'
 import { useDisplayPreferences } from '../context/DisplayPreferencesContext'
 import { reminderWhenLabel } from '../lib/reminder-labels'
 import { useNow } from '../hooks/use-now'
-
-const SNOOZE_MINUTES = [5, 10, 15, 30, 60]
+import { useSettings } from '../context/SettingsContext'
+import { SNOOZE_OPTIONS, snoozeMinutesOf } from '@shared/snooze'
 /** Cards shown at once; the rest are counted underneath. */
 const MAX_VISIBLE = 3
 
 interface ReminderStackProps {
   calendars: Calendar[]
   onOpen: (occurrence: ExpandedOccurrence) => void
+  /** The cards to start with, before the main process's list comes in (tests). */
+  initialActive?: ActiveReminder[]
 }
 
 /**
@@ -22,11 +24,15 @@ interface ReminderStackProps {
  * A native notification cannot carry buttons on Linux, so snoozing and joining
  * a meeting happen here. The list belongs to the main process - it keeps
  * ringing with the window closed - and this only mirrors it.
+ *
+ * Snooze puts a reminder off by the length chosen in Settings, in one click,
+ * as the phone's notification does; the arrow beside it offers the others.
  */
-export const ReminderStack: React.FC<ReminderStackProps> = ({ calendars, onOpen }) => {
+export const ReminderStack: React.FC<ReminderStackProps> = ({ calendars, onOpen, initialActive = [] }) => {
   const { t, i18n } = useTranslation()
   const { timeFormat } = useDisplayPreferences()
-  const [active, setActive] = useState<ActiveReminder[]>([])
+  const snoozeMinutes = snoozeMinutesOf(useSettings().settings.snoozeMinutes)
+  const [active, setActive] = useState<ActiveReminder[]>(initialActive)
   // "In 10 min" has to keep counting down while the card sits there: the
   // shared minute clock, which also catches up after the computer sleeps.
   const now = useNow().toMillis()
@@ -60,6 +66,8 @@ export const ReminderStack: React.FC<ReminderStackProps> = ({ calendars, onOpen 
     setSnoozing(null)
     void window.xrncal?.reminders?.snooze(key, minutes)
   }
+  const lengthLabel = (m: number): string =>
+    m === 60 ? t('reminders.snoozeHour') : t('reminders.snoozeMinutes', { count: m })
 
   return (
     <div className="fixed right-4 bottom-4 z-40 flex w-[320px] max-w-[calc(100vw-32px)] flex-col gap-2">
@@ -93,9 +101,14 @@ export const ReminderStack: React.FC<ReminderStackProps> = ({ calendars, onOpen 
 
             {snoozing === key ? (
               <div className="mt-2 flex flex-wrap items-center gap-1">
-                {SNOOZE_MINUTES.map((m) => (
-                  <button key={m} type="button" className="gc-btn text-xs" onClick={() => snooze(key, m)}>
-                    {m === 60 ? t('reminders.snoozeHour') : t('reminders.snoozeMinutes', { count: m })}
+                {SNOOZE_OPTIONS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={m === snoozeMinutes ? 'gc-btn-primary text-xs' : 'gc-btn text-xs'}
+                    onClick={() => snooze(key, m)}
+                  >
+                    {lengthLabel(m)}
                   </button>
                 ))}
                 <button
@@ -122,9 +135,25 @@ export const ReminderStack: React.FC<ReminderStackProps> = ({ calendars, onOpen 
                 <button type="button" className="gc-btn text-xs" onClick={() => onOpen(occ)}>
                   {t('reminders.open')}
                 </button>
-                <button type="button" className="gc-btn text-xs" onClick={() => setSnoozing(key)}>
-                  {t('reminders.snooze')}
-                </button>
+                <div className="flex">
+                  <button
+                    type="button"
+                    className="gc-btn rounded-r-none text-xs"
+                    onClick={() => snooze(key, snoozeMinutes)}
+                    data-snooze={snoozeMinutes}
+                  >
+                    {t('reminders.snoozeFor', { length: lengthLabel(snoozeMinutes) })}
+                  </button>
+                  <button
+                    type="button"
+                    className="gc-btn -ml-px rounded-l-none px-1.5 text-xs"
+                    onClick={() => setSnoozing(key)}
+                    aria-label={t('reminders.snoozeOther')}
+                    title={t('reminders.snoozeOther')}
+                  >
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             )}
           </div>
