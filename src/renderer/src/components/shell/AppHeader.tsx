@@ -5,7 +5,7 @@ import type { CalendarViewType } from '@shared/visible-range'
 import ViewSwitcher from './ViewSwitcher'
 
 /** The period's name, as a button that looks like the heading it is. */
-const TITLE_BUTTON = 'max-w-full truncate rounded-[4px] px-1 -mx-1 text-inherit hover:bg-hover cursor-pointer'
+const TITLE_BUTTON = 'max-w-full cursor-pointer truncate rounded-[4px] px-1 text-inherit hover:bg-hover'
 
 interface AppHeaderProps {
   onOpenMenu: () => void
@@ -69,7 +69,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </button>
         </div>
         {title && !isYearView && (
-          <h1 className="min-w-0 truncate py-0.5 text-[28px] font-normal leading-snug tracking-tight text-primary">
+          <h1 className="-ml-1 truncate py-0.5 text-[28px] font-normal leading-snug tracking-tight text-primary">
             <button type="button" className={TITLE_BUTTON} onClick={onJumpToDate} title={`${t('jump.title')} (Ctrl+G)`}>
               {title}
             </button>
