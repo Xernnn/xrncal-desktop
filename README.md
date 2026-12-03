@@ -255,6 +255,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - Type the when into the title: "Lunch tomorrow at 12:30", "Họp 3h chiều thứ 6", "Standup every monday 9:15" fill the date, time and repeat, and the title is saved without them; × keeps the title as typed
 - Recurring edits: this one / this and future / all; one date of a series, or the rest of it, can move to another calendar
 - Deleting shows an Undo button instead of asking first, and `Ctrl+Z` undoes a move, resize, copy or delete
+- Go to any date: `Ctrl+G` or a click on the month's name, then "15/3/2024", "march 2023", "next friday" or "tết 2024"
 - Print the week or month, or save it as a PDF: one A4 page, with the lunar dates
 - Multi-day and all-day events (Day and Week show up to ten rows of them in full, then scroll), ISO week numbers; weeks start on Monday, Sunday or Saturday
 - A second timezone beside the hours, for cross-border schedules
@@ -294,7 +295,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 **Workspace**
 - Keeps running in the tray when the window is closed, and can start when you sign in, so reminders always ring (Ctrl+Q quits)
 - Always-on-top mini window from the tray
-- Reminders per event (all-day ones too), with snooze and a Join button; snoozes and the cards on screen survive a restart
+- Reminders per event (all-day ones too), with a Join button and a one-click snooze by the length set in Settings (5 min to an hour, 10 as on the phone); snoozes and the cards on screen survive a restart
 - Light / dark / system theme, an accent colour, and a wallpaper (four ship with the app, or your own picture) with blur and darkness
 - Search that ignores accents ("hop" finds "họp"), title suggestions from your own history
 - The Location field offers the places you have used before as you type, accents optional ("ca phe" finds "Cà phê")
@@ -315,6 +316,7 @@ events on screen; everything else acts on whichever one it is sitting on.
 | Key | Action |
 | --- | --- |
 | `T` | Jump to today |
+| `Ctrl+G` | Go to a date (also a click on the period's name) |
 | `←` `K` · `→` `J` | Previous · next period (also `PgUp` / `PgDn`) |
 | `1` `2` `3` `4` `5` | Day · Week · Month · Year · List (also `D` `W` `M` `Y` `L`) |
 | `↑` `↓` | Previous · next event |
