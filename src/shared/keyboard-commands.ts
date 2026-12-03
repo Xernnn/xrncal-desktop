@@ -56,6 +56,7 @@ export type KeyCommand =
   | { type: 'toggleShortcuts' }
   | { type: 'openSettings' }
   | { type: 'sync' }
+  | { type: 'jumpToDate' }
 
 /** Input types a person types text into; a checkbox or a button is not one. */
 const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'email', 'url', 'tel', 'password', 'number'])
@@ -117,6 +118,7 @@ export function commandForKey(input: KeyInput, ctx: KeyContext): KeyCommand | nu
   if (input.ctrl && lower === 'b') return { type: 'toggleSidebar' }
   if (input.ctrl && !input.shift && lower === 'z') return { type: 'undo' }
   if (input.ctrl && !input.shift && lower === 'p') return { type: 'print' }
+  if (input.ctrl && !input.shift && lower === 'g') return { type: 'jumpToDate' }
   // Anything else held with Ctrl/Cmd belongs to Electron (reload, zoom...).
   if (input.ctrl) return null
 

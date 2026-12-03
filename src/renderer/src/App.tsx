@@ -41,6 +41,7 @@ import DropActionPopover from './dnd/DropActionPopover'
 import AccountsDialog from './components/accounts/AccountsDialog'
 import type { AccountsView } from './components/accounts/accounts-nav'
 import SearchPaletteModal from './components/SearchPaletteModal'
+import JumpToDateDialog from './components/JumpToDateDialog'
 import SettingsPanel, { type SettingsSection } from './components/SettingsPanel'
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal'
 import PrintDialog from './print/PrintDialog'
@@ -97,6 +98,7 @@ const CalendarApp: React.FC = () => {
   const [isSearchPaletteOpen, setIsSearchPaletteOpen] = useState(false)
   const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false)
   const [isPrintOpen, setIsPrintOpen] = useState(false)
+  const [isJumpOpen, setIsJumpOpen] = useState(false)
   const [isConflictsModalOpen, setIsConflictsModalOpen] = useState(false)
   const welcomeOpen = ready && !settings.welcomeDone
 
@@ -331,6 +333,7 @@ const CalendarApp: React.FC = () => {
     Boolean(accountsDialog) ||
     isShortcutsModalOpen ||
     isPrintOpen ||
+    isJumpOpen ||
     isConflictsModalOpen ||
     isSearchPaletteOpen ||
     Boolean(commands.pendingScope) ||
@@ -341,6 +344,7 @@ const CalendarApp: React.FC = () => {
   const ownsEscape =
     isEditorOpen ||
     isSearchPaletteOpen ||
+    isJumpOpen ||
     Boolean(pendingDrop) ||
     Boolean(accountsDialog) ||
     Boolean(contextMenu.menu) ||
@@ -431,6 +435,9 @@ const CalendarApp: React.FC = () => {
       case 'sync':
         void syncNow()
         break
+      case 'jumpToDate':
+        setIsJumpOpen(true)
+        break
     }
   }
 
@@ -466,6 +473,7 @@ const CalendarApp: React.FC = () => {
       onNewEvent={() => openEditorForDate(anchorDate)}
       onChangeView={setCurrentView}
       onSearch={() => setIsSearchPaletteOpen(true)}
+      onJumpToDate={() => setIsJumpOpen(true)}
       onOpenMenu={() => {
         setSettingsSection(null)
         setIsSettingsOpen(true)
@@ -671,6 +679,16 @@ const CalendarApp: React.FC = () => {
           openEditor(event.occurrence ? { occurrence: event.occurrence } : { event })
         }}
       />
+
+      {isJumpOpen && (
+        <JumpToDateDialog
+          today={DateTime.local()}
+          firstDayOfWeek={firstDayOfWeek}
+          showLunar={settings.showLunar}
+          onJump={(date) => setAnchorDate(DateTime.fromISO(date))}
+          onClose={() => setIsJumpOpen(false)}
+        />
+      )}
 
       <KeyboardShortcutsModal
         isOpen={isShortcutsModalOpen}
