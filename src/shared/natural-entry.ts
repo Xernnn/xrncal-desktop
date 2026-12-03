@@ -389,11 +389,8 @@ function readClocks(a: Clock, b: Clock | undefined, dayPeriod: Period | undefine
   return { start: hhmm(startHour, a.minute), end: hhmm(endHour, b.minute) }
 }
 
-/**
- * What the title says about when the event is, or null when it says nothing
- * (or nothing would be left of it once that was taken out).
- */
-export function parseEntry(rawTitle: string, context: EntryContext): ParsedEntry | null {
+/** Everything the patterns found in a text, with the text that held it. */
+function scanWhen(rawTitle: string, context: EntryContext): { scan: Scanner; f: Found } {
   const text = rawTitle.normalize('NFC')
   const today = context.today.startOf('day')
   const scan = new Scanner(text)
@@ -510,6 +507,15 @@ export function parseEntry(rawTitle: string, context: EntryContext): ParsedEntry
     return true
   })
 
+  return { scan, f }
+}
+
+/**
+ * What the title says about when the event is, or null when it says nothing
+ * (or nothing would be left of it once that was taken out).
+ */
+export function parseEntry(rawTitle: string, context: EntryContext): ParsedEntry | null {
+  const { scan, f } = scanWhen(rawTitle, context)
   if (scan.spans.length === 0) return null
   const title = scan.rest()
   if (!title) return null
@@ -537,6 +543,30 @@ export function parseEntry(rawTitle: string, context: EntryContext): ParsedEntry
         : f.repeat
   }
   return out
+}
+
+/** The day a text names, with what it did not take. */
+export interface ReadDay {
+  /** yyyy-MM-dd; absent when the text names no day. */
+  date?: string
+  /** Set when the day is a lunar one ("rằm tháng 8"). */
+  lunar?: LunarRecurrenceSpec
+  /** The text left once the day, a time and the words leading into them are taken out. */
+  rest: string
+}
+
+/**
+ * The day a text names, read the way a title's is - for a text that may be
+ * nothing but a day ("next friday", "15/3/2024", "mùng 3 tết"), which
+ * `parseEntry` turns down because no title would be left. A time or a repeat
+ * in it is read and left out of `rest`; only the day is given back.
+ */
+export function readDay(text: string, context: EntryContext): ReadDay {
+  const { scan, f } = scanWhen(text, context)
+  const rest = scan.rest()
+  if (f.lunar) return { date: f.lunar.date.toISODate()!, lunar: f.lunar.spec, rest }
+  if (f.date) return { date: f.date.value.toISODate()!, rest }
+  return { rest }
 }
 
 // ─── Applying it to the editor's slot ────────────────────────────────────────
