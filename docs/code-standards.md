@@ -221,7 +221,7 @@ rethrowing. Handlers that return a result object instead (`connectCalDav`, `impo
 
 - **Adapters normalize** provider data into the canonical `CalendarEvent` model. Provider-specific JSON must not leak into the renderer.
 - **Dirty flag**: events modified locally are marked `dirty = 1` in SQLite. The sync engine pushes dirty events before pulling.
-- **Conflict strategy**: last-write-wins guarded by `If-Match`. A 412 sets `has_conflict = 1`; the row leaves the push set until the user resolves it in the conflicts dialog. Never overwrite silently.
+- **Conflict strategy**: last-write-wins guarded by `If-Match`. A 412 sets `has_conflict = 1`; the row leaves the push set until the user resolves it in the conflicts dialog. Never overwrite silently. On CalDAV a 412 first reads the server's copy: when it says what is being sent (`readsTheSame`: the fields the app reads, not the text), the PUT whose answer was lost went through, and its ETag is taken.
 - **Adaptive poll interval**: 20 seconds while one of the app's windows has focus; 10 minutes otherwise. Focus, blur, hide and close call `SyncWorker.setFocusState()`, and each poll asks which window has focus before timing the next.
 - **Guest lists**: push an event's attendees only when `attendees_synced = 1` or the event has never been pushed. An empty list that was simply never fetched would remove every guest from the meeting.
 - **Reminders**: a pull merges with `mergePulledReminders()` so the parts of a local list a provider cannot hold (Graph keeps one reminder) survive the round trip.

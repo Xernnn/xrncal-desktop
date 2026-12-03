@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2.4-5865F2?style=flat-square" alt="Version 1.2.4">
+  <img src="https://img.shields.io/badge/version-1.2.5-5865F2?style=flat-square" alt="Version 1.2.5">
   <img src="https://img.shields.io/badge/Windows-10%2F11-1A73E8?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Linux-AppImage-34C77B?style=flat-square" alt="Linux">
   <img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square" alt="Electron">
@@ -62,7 +62,7 @@ Google Calendar, Microsoft 365 / Outlook.com and CalDAV (iCloud, Nextcloud, Syno
 
 ### 4. Conflicts are surfaced, not silently overwritten
 
-Every update and delete carries an `If-Match` precondition. A `412` means the server-side copy has moved on: that row is flagged as conflicted, **taken out of the push queue**, and shown to you to resolve — instead of retrying and re-failing forever, or quietly overwriting somebody else's change.
+Every update and delete carries an `If-Match` precondition. A `412` means the server-side copy has moved on: that row is flagged as conflicted, **taken out of the push queue**, and shown to you to resolve — instead of retrying and re-failing forever, or quietly overwriting somebody else's change. A `412` on a CalDAV copy that already says what is being sent (the answer to an earlier push was lost) is taken as sent, not as a conflict.
 
 ### 5. Tokens live in the OS secret store, and fail closed
 
@@ -143,7 +143,7 @@ The way xrncal looks and behaves follows One Calendar (Code Spark), which has no
 
 ## Install
 
-No release has been published yet: version 1.2.4 is in `package.json`, and the release workflow is ready. Until a release is out, [build it yourself](#build-it-yourself).
+No release has been published yet: version 1.2.5 is in `package.json`, and the release workflow is ready. Until a release is out, [build it yourself](#build-it-yourself).
 
 A release will be at **[Releases](https://github.com/Xernnn/xrncal-desktop/releases/latest)**, with:
 
@@ -373,7 +373,7 @@ flowchart LR
 | --- | --- | --- |
 | Renderer | `src/renderer` | React 19, five views, editor, i18n, theming, the mini window (`#mini`) |
 | Preload | `src/preload` | Typed `window.xrncal`, sandbox on |
-| Main | `src/main` | SQLite and its 34 migrations, OAuth, sync, tray, notifications, backups, updates |
+| Main | `src/main` | SQLite and its 35 migrations, OAuth, sync, tray, notifications, backups, updates |
 | Shared | `src/shared` | `CalendarEvent`, `XrncalAPI`, lunar calendar, holidays, recurrence, title parsing |
 
 The renderer **never** imports `src/main`; IPC is the only bridge, and every channel is declared in one place, `src/shared/ipc-contract.ts`. Requests are answered only when they come from the app's own page. Read-only calendars (holiday subscriptions, `.ics` feeds) are rejected in the repo layer rather than the UI, so no code path can write to them. Packaged builds turn off Electron's run-as-Node, `NODE_OPTIONS` and inspector switches, and refuse to start with a debugging port.

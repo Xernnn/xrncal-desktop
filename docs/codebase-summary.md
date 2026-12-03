@@ -23,10 +23,10 @@ xrncal/
 │   │   │   ├── settings-ipc.ts  # Settings get/set IPC handlers
 │   │   │   └── subscriptions-ipc.ts # Calendars subscribed to by .ics / webcal link
 │   │   ├── db/                  # Database layer
-│   │   │   ├── database.ts      # initDatabase, runMigrations (inline 001-029), seedDefaultData
+│   │   │   ├── database.ts      # initDatabase, runMigrations (inline 001-035), seedDefaultData
 │   │   │   ├── sqlite-driver.ts # ISqliteDatabase abstraction (node:sqlite / better-sqlite3)
 │   │   │   ├── backup.ts        # VACUUM INTO snapshot for Settings → Back up database
-│   │   │   ├── migrations/      # Reference copies of inline migrations 001-029 (030-034 are inline only)
+│   │   │   ├── migrations/      # Reference copies of inline migrations 001-029 (030-035 are inline only)
 │   │   │   └── repos/           # accounts, calendars, events, settings, sync-state, detach-account
 │   │   ├── holidays/            # Generated holiday calendars, extended at startup
 │   │   ├── subscriptions/       # ics-subscription.ts: fetch, store and refresh feeds
@@ -297,7 +297,7 @@ Key types: `CalendarEvent`, `ExpandedOccurrence`, `Calendar`, `CalendarAccount`,
 
 ---
 
-## Database Schema (34 migrations)
+## Database Schema (35 migrations)
 
 Applied by `runMigrations()` from the inline constants in `src/main/db/database.ts`, each in one
 transaction with the row recording it; the files in `src/main/db/migrations/` are reference copies.
@@ -349,8 +349,8 @@ tests/
 └── undo-restore.test.ts           # Bringing a deleted event back, before and after its push
 ```
 
-**Total: about 1,500 unit tests across 167 files, all passing**, plus 31 Playwright tests in `e2e/` that
-drive the built app and 37 in `tests/integration/` that sync with a real Radicale server
+**Total: about 1,500 unit tests across 169 files, all passing**, plus 31 Playwright tests in `e2e/` that
+drive the built app and 43 in `tests/integration/` that sync with a real Radicale server
 (`docs/deployment-guide.md`, "Running Tests").
 
 Main-process tests run in plain Node; the `electron` module is aliased to
