@@ -57,6 +57,9 @@ export interface AppSettings {
   /** The same for all-day events, counted back from midnight on the day, so
    *  720 is "the day before at 12:00". null: none. */
   defaultAllDayReminderMinutes: number | null
+  /** How long a reminder card's Snooze puts it off, in minutes; the card's
+   *  menu offers the other lengths. The phone's lengths and default (snooze.ts). */
+  snoozeMinutes: 5 | 10 | 15 | 30 | 60
   /** Look for new releases on GitHub and install them on quit. The only
    *  request the app makes that is not to a calendar provider. Off until
    *  turned on (see DEFAULT_APP_SETTINGS). */
@@ -116,6 +119,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   // were 10 minutes and none; migration 032 moves a profile still on those.
   defaultReminderMinutes: 15,
   defaultAllDayReminderMinutes: 720,
+  // The phone's default.
+  snoozeMinutes: 10,
   // Off until turned on in Settings. A copy built from source and installed
   // by hand - no release has been published - logged a failed check every six
   // hours, and the first release published would have replaced it with the
