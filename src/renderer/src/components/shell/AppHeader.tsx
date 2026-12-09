@@ -4,6 +4,9 @@ import { ChevronLeft, ChevronRight, Menu, Plus, Search, Settings } from 'lucide-
 import type { CalendarViewType } from '@shared/visible-range'
 import ViewSwitcher from './ViewSwitcher'
 
+/** The period's name, as a button that looks like the heading it is. */
+const TITLE_BUTTON = 'max-w-full cursor-pointer truncate rounded-[4px] px-1 text-inherit hover:bg-hover'
+
 interface AppHeaderProps {
   onOpenMenu: () => void
   title: string
@@ -15,12 +18,15 @@ interface AppHeaderProps {
   onNewEvent: () => void
   onChangeView: (view: CalendarViewType) => void
   onSearch: () => void
+  /** The period's name was clicked: go to a date. */
+  onJumpToDate: () => void
   conflictCount?: number
 }
 
 /**
  * The arrows on the left with the period's name; Create, search, the view and
- * Settings on the right. T goes to today, as does Week view's week number.
+ * Settings on the right. T goes to today, as does Week view's week number; a
+ * click on the period's name (or Ctrl+G) opens "go to a date".
  */
 export const AppHeader: React.FC<AppHeaderProps> = ({
   onOpenMenu,
@@ -33,6 +39,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onNewEvent,
   onChangeView,
   onSearch,
+  onJumpToDate,
   conflictCount
 }) => {
   const { t } = useTranslation()
@@ -62,15 +69,24 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </button>
         </div>
         {title && !isYearView && (
-          <h1 className="truncate py-0.5 text-[28px] font-normal leading-snug tracking-tight text-primary">
-            {title}
+          <h1 className="-ml-1 truncate py-0.5 text-[28px] font-normal leading-snug tracking-tight text-primary">
+            <button type="button" className={TITLE_BUTTON} onClick={onJumpToDate} title={`${t('jump.title')} (Ctrl+G)`}>
+              {title}
+            </button>
           </h1>
         )}
       </div>
 
       {title && isYearView && (
         <h1 className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[28px] font-normal leading-snug tracking-tight text-primary">
-          {title}
+          <button
+            type="button"
+            className={`pointer-events-auto ${TITLE_BUTTON}`}
+            onClick={onJumpToDate}
+            title={`${t('jump.title')} (Ctrl+G)`}
+          >
+            {title}
+          </button>
         </h1>
       )}
 

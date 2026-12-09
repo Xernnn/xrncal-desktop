@@ -130,6 +130,17 @@ describe('commandForKey', () => {
     expect(commandForKey(key('r', { ctrl: true }), calm)).toBeNull()
     expect(commandForKey(key('d', { ctrl: true }), calm)).toBeNull()
   })
+
+  it('opens "go to a date" on Ctrl+G, but not from a text field or behind a dialog', () => {
+    expect(commandForKey(key('g', { ctrl: true }), calm)).toEqual({ type: 'jumpToDate' })
+    expect(commandForKey(key('G', { ctrl: true }), calm)).toEqual({ type: 'jumpToDate' })
+    expect(commandForKey(key('g', { ctrl: true }), { ...calm, view: 'year' })).toEqual({ type: 'jumpToDate' })
+    expect(commandForKey(key('g', { ctrl: true }), { ...calm, overlayOpen: true })).toBeNull()
+    expect(commandForKey(key('g', { ctrl: true, inTextField: true }), calm)).toBeNull()
+    expect(commandForKey(key('g', { ctrl: true, shift: true }), calm)).toBeNull()
+    // A bare G is nothing yet.
+    expect(commandForKey(key('g'), calm)).toBeNull()
+  })
 })
 
 describe('stepAnchor', () => {

@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-11-27  
 **Version:** 1.2.3  
-**Build status:** about 1,500 tests in 167 files passing, 0 TypeScript errors, 0 lint errors, clean production build. CI (`.github/workflows/ci.yml`) runs lint + typecheck + tests + build on every push and PR; a `v*` tag runs `.github/workflows/release.yml`.
+**Build status:** about 1,530 tests in 172 files passing, 0 TypeScript errors, 0 lint errors, clean production build. CI (`.github/workflows/ci.yml`) runs lint + typecheck + tests + build on every push and PR; a `v*` tag runs `.github/workflows/release.yml`.
 
 ---
 
@@ -93,7 +93,8 @@ xrncal/
 │   │       │   ├── WeekNumber.tsx
 │   │       │   ├── ResizeTimeTooltip.tsx
 │   │       │   ├── SyncConflictsModal.tsx
-│   │       │   ├── ReminderStack.tsx    # Rung reminders: join, open, snooze, dismiss
+│   │       │   ├── ReminderStack.tsx    # Rung reminders: join, open, snooze (by the Settings length), dismiss
+│   │       │   ├── JumpToDateDialog.tsx # Go to a date: Ctrl+G or a click on the period's name
 │   │       │   ├── HolidayCalendarToggle.tsx   # Used by the accounts dialog's holidays page
 │   │       │   ├── KeyboardShortcutsModal.tsx
 │   │       │   ├── SearchPaletteModal.tsx
@@ -115,6 +116,8 @@ xrncal/
 │       ├── keyboard-nav.ts      # Keyboard cursor, nudge and resize maths
 │       ├── keyboard-commands.ts # Which command a key press is (commandForKey), and stepAnchor for paging
 │       ├── natural-entry.ts     # Dates, times and repeats typed into a new event's title (vi + en), and applying them
+│       ├── jump-date.ts         # The day typed into "go to a date" (Ctrl+G): natural-entry's days plus a month, a year, Tết
+│       ├── snooze.ts            # The snooze lengths (the phone's) and the setting's fallback
 │       ├── oauth-client.ts      # An OAuth client typed into the app: checks on it, what the renderer may know, Microsoft's redirect
 │       ├── print-layout.ts      # A printed week or month: its days, bars, hour window, lines per cell, file name
 │       ├── all-day.ts           # Floating-date vs instant: inclusive/exclusive ends, day keys
@@ -138,7 +141,7 @@ xrncal/
 │       ├── locale-defaults.ts   # A new profile's language, clock and week start from the computer's locale
 │       ├── zone-history.ts      # Where the user was, from when: the zone of an event saved without one; moves added as the computer's zone changes
 │       └── ipc-contract.ts      # IPC_CHANNELS constants and XrncalAPI interface
-├── tests/                       # Vitest unit tests (about 1,500 tests / 167 files); e2e/ drives the built app
+├── tests/                       # Vitest unit tests (about 1,530 tests / 172 files); e2e/ drives the built app
 │   ├── integration/             # CalDAV sync against a real Radicale (`npm run test:caldav`, not in `npm run test`)
 │   └── stubs/electron.ts        # `electron` module stub for main-process tests
 └── docs/
@@ -223,7 +226,7 @@ one concern:
 What they do:
 - The app is fully drivable without a mouse: a selection cursor over the on-screen occurrences
   (`↑`/`↓`, `Enter`, `Del`, `Shift`/`Alt`+arrows to move or resize), period navigation (`T`,
-  `←`/`K`, `→`/`J`), views (`1`–`5`, `D`/`W`/`M`/`Y`/`L`) and actions (`N`/`C`, `Ctrl+K`//,
+  `←`/`K`, `→`/`J`, `Ctrl+G` to go to a typed date), views (`1`–`5`, `D`/`W`/`M`/`Y`/`L`) and actions (`N`/`C`, `Ctrl+K`//,
   `Ctrl+B`, `Ctrl+P`, `R`, `,`, `?`/`F1`, `Esc`). Cursor maths lives in `src/shared/keyboard-nav.ts`; the
   ring is `.gc-event.is-key-selected`. After a reload the cursor is found again by occurrence id
   (`refindSelection`), during render rather than in an effect.
@@ -349,7 +352,7 @@ tests/
 └── undo-restore.test.ts           # Bringing a deleted event back, before and after its push
 ```
 
-**Total: about 1,500 unit tests across 169 files, all passing**, plus 31 Playwright tests in `e2e/` that
+**Total: about 1,530 unit tests across 172 files, all passing**, plus 32 Playwright tests in `e2e/` that
 drive the built app and 43 in `tests/integration/` that sync with a real Radicale server
 (`docs/deployment-guide.md`, "Running Tests").
 
