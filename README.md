@@ -254,7 +254,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - A new event is as long as you set it to be (15 minutes to 2 hours) when you click a slot, right-click or press Create; a dragged range keeps its own length
 - An emoji in front of a title from a button in the editor ("🍴 Lunch"), with the ones you pick most kept at the top
 - Type the when into the title: "Lunch tomorrow at 12:30", "Họp 3h chiều thứ 6", "Standup every monday 9:15" fill the date, time and repeat, and the title is saved without them; × keeps the title as typed
-- Event templates: save an event (title, length, time, calendar, colour, place, reminders) with the bookmark in the editor, then start one from the arrow beside Create or by typing its name in a new event's title
+- Event templates: save an event (title, length, time, calendar, colour, place, reminders) with the bookmark in the editor, then start one from the arrow beside Create or by typing its name in a new event's title (the length is counted on the clock, so a 22:00, 8-hour template ends at 06:00 on the night the clocks change, as on the phone)
 - Monthly repeats on a weekday: "Monthly on the fourth Friday", and "on the last Friday" when the start is in the month's last week
 - Recurring edits: this one / this and future / all; one date of a series, or the rest of it, can move to another calendar
 - Deleting shows an Undo button instead of asking first, and `Ctrl+Z` undoes a move, resize, copy or delete
@@ -262,7 +262,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - Print the week or month, or save it as a PDF: one A4 page, with the lunar dates
 - Multi-day and all-day events (Day and Week show up to ten rows of them in full, then scroll), ISO week numbers; weeks start on Monday, Sunday or Saturday
 - A second timezone beside the hours, for cross-border schedules
-- Calendar sets: name the calendars shown now (Work, Family, All) in the sidebar, then switch with a click or `Alt+1`…`Alt+9`
+- Calendar sets: name the calendars shown now (Work, Family, All) in the sidebar, then switch with a click or `Alt+1`…`Alt+9`; hidden calendars still ring their reminders
 
 </td>
 <td width="50%" valign="top">
@@ -299,7 +299,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 **Workspace**
 - Keeps running in the tray when the window is closed, and can start when you sign in, so reminders always ring (Ctrl+Q quits)
 - Always-on-top mini window from the tray
-- Reminders per event (all-day ones too), with a Join button and a one-click snooze by the length set in Settings (5 min to an hour, 10 as on the phone); snoozes and the cards on screen survive a restart
+- Reminders per event (all-day ones too), from every calendar whether shown or hidden, with a Join button and a one-click snooze by the length set in Settings (5 min to an hour, 10 as on the phone); snoozes and the cards on screen survive a restart
 - Light / dark / system theme, an accent colour, and a wallpaper (four ship with the app, or your own picture) with blur and darkness
 - Search that ignores accents ("hop" finds "họp"), title suggestions from your own history
 - The Location field offers the places you have used before as you type, accents optional ("ca phe" finds "Cà phê")
