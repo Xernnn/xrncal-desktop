@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import HourGutter from '../components/HourGutter'
 import { DateTime } from 'luxon'
 import type { ExpandedOccurrence } from '@shared/event-model'
-import { startOfWeek } from '@shared/week-start'
+import { weekSpanDays, weekSpanLength, type WeekSpan } from '@shared/week-span'
 import { segmentTimedOccurrence, type TimedSegment } from '@shared/timed-event-segments'
 import { clockMinutesOfDay } from '@shared/clock-minutes'
 import LunarLabel from '../components/LunarLabel'
@@ -29,6 +29,8 @@ interface WeekViewProps {
   occurrences: ExpandedOccurrence[]
   showLunar: boolean
   showWeekNumbers?: boolean
+  /** Which days are drawn: the week, Monday to Friday, or 4 or 3 days from the anchor. */
+  weekSpan?: WeekSpan
   draggedOccurrenceId?: string
   /** The occurrence the keyboard cursor is on, drawn with a ring. */
   selectedOccurrenceId?: string | null
@@ -52,7 +54,13 @@ interface WeekViewProps {
   onResizeBusyEnd?: () => void
 }
 
-const WEEK_GRID_COLS = 'grid-cols-[76px_repeat(7,minmax(0,1fr))]'
+// Whole class names, one per span, so Tailwind finds each in the source.
+const WEEK_GRID_COLS: Record<number, string> = {
+  7: 'grid-cols-[76px_repeat(7,minmax(0,1fr))]',
+  5: 'grid-cols-[76px_repeat(5,minmax(0,1fr))]',
+  4: 'grid-cols-[76px_repeat(4,minmax(0,1fr))]',
+  3: 'grid-cols-[76px_repeat(3,minmax(0,1fr))]'
+}
 
 const ALL_DAY_LANE_HEIGHT = 24
 // Headroom to click and add another all-day event.
@@ -86,6 +94,7 @@ export const WeekView: React.FC<WeekViewProps> = ({
   occurrences,
   showLunar,
   showWeekNumbers = false,
+  weekSpan = 'week',
   draggedOccurrenceId,
   selectedOccurrenceId,
   dropTarget,
@@ -111,15 +120,15 @@ export const WeekView: React.FC<WeekViewProps> = ({
 
   const { hourBlockSize, dayStartHour, dragSnapMinutes, firstDayOfWeek } = useDisplayPreferences()
   const HOUR_HEIGHT = HOUR_HEIGHT_BY_SIZE[hourBlockSize]
-  const gridColsClass = WEEK_GRID_COLS
+  const gridColsClass = WEEK_GRID_COLS[weekSpanLength(weekSpan)]
   const dayColOffset = 2
 
   const today = useToday()
-  const weekStartKey = startOfWeek(anchorDate, firstDayOfWeek).toISODate()
+  const weekStartKey = weekSpanDays(anchorDate, firstDayOfWeek, weekSpan)[0].toISODate()
   const weekDays = useMemo(() => {
     const start = DateTime.fromFormat(weekStartKey ?? '', 'yyyy-MM-dd').startOf('day')
-    return Array.from({ length: 7 }, (_, i) => start.plus({ days: i }))
-  }, [weekStartKey])
+    return Array.from({ length: weekSpanLength(weekSpan) }, (_, i) => start.plus({ days: i }))
+  }, [weekStartKey, weekSpan])
 
   const getGeometry = useCallback(
     () => ({

@@ -23,7 +23,12 @@ export const resources = {
         week: 'Week',
         month: 'Month',
         year: 'Year',
-        list: 'List'
+        list: 'List',
+        span: {
+          workweek: 'Work week',
+          days4: '4 days',
+          days3: '3 days'
+        }
       },
       nav: {
         today: 'Today',
@@ -702,7 +707,12 @@ export const resources = {
         week: 'Tuần',
         month: 'Tháng',
         year: 'Năm',
-        list: 'Danh sách'
+        list: 'Danh sách',
+        span: {
+          workweek: 'Tuần làm việc',
+          days4: '4 ngày',
+          days3: '3 ngày'
+        }
       },
       nav: {
         today: 'Hôm nay',

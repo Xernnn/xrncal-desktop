@@ -2,6 +2,8 @@
  * Application Settings Interface & Defaults
  */
 
+import type { WeekSpan } from './week-span'
+
 export interface AppSettings {
   locale: 'en' | 'vi'
   showLunar: boolean
@@ -20,6 +22,9 @@ export interface AppSettings {
    *  Off by default: the header holds Today, New event and the view switcher,
    *  which a new user has to be able to see. */
   autoHideHeader: boolean
+  /** The days Week view draws: the whole week, Monday to Friday, or 4 or 3
+   *  days from the date shown. Picked in the view menu (week-span.ts). */
+  weekSpan: WeekSpan
   /** Hour the Day/Week timed grid is scrolled to by default (0-23). */
   dayStartHour: number
   /** Row height of one hour in the Day/Week timed grid. */
@@ -105,6 +110,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   themeOverlayOpacity: 0.8,
   themeBlur: 8,
   autoHideHeader: false,
+  weekSpan: 'week',
   dayStartHour: 7,
   hourBlockSize: 'medium',
   secondaryTimezone: '',

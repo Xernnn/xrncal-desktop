@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon'
 import { startOfWeek } from './week-start'
+import { stepWeekSpan, weekSpanDays, type WeekSpan } from './week-span'
 
 export type CalendarViewType = 'day' | 'week' | 'month' | 'year' | 'list'
 
@@ -17,7 +18,9 @@ export function getVisibleRange(
   view: CalendarViewType,
   locale: string = 'vi',
   /** AppSettings.firstDayOfWeek: 0 = Sunday, 1 = Monday, 6 = Saturday. */
-  firstDayOfWeek: number = 1
+  firstDayOfWeek: number = 1,
+  /** The days Week view draws (week-span.ts). */
+  weekSpan: WeekSpan = 'week'
 ): VisibleRange {
   let start: DateTime = anchorDate
   let end: DateTime = anchorDate
@@ -42,15 +45,17 @@ export function getVisibleRange(
       break
     }
     case 'week': {
-      start = startOfWeek(anchorDate, firstDayOfWeek)
-      end = start.plus({ days: 6 }).endOf('day')
+      const days = weekSpanDays(anchorDate, firstDayOfWeek, weekSpan)
+      start = days[0]
+      end = days[days.length - 1].endOf('day')
       const startFmt = start.toFormat('dd/MM')
       const endFmt = end.toFormat('dd/MM/yyyy')
-      label = isVi
-        ? `Tuần ${anchorDate.weekNumber} (${startFmt} – ${endFmt})`
-        : `Week ${anchorDate.weekNumber} (${start.setLocale(locale).toFormat('MMM d')} – ${end
-            .setLocale(locale)
-            .toFormat('MMM d, yyyy')})`
+      const span = isVi
+        ? `${startFmt} – ${endFmt}`
+        : `${start.setLocale(locale).toFormat('MMM d')} – ${end.setLocale(locale).toFormat('MMM d, yyyy')}`
+      // Three or four days from any date are not a week, so they carry no number.
+      const numbered = weekSpan === 'week' || weekSpan === 'workweek'
+      label = numbered ? (isVi ? `Tuần ${anchorDate.weekNumber} (${span})` : `Week ${anchorDate.weekNumber} (${span})`) : span
       break
     }
     case 'day': {
@@ -90,10 +95,12 @@ export function getVisibleRange(
  * The header title for a week: the month it is in ("October 2026"), or both
  * months when it spans two ("Oct – Nov 2026", "Dec 2026 – Jan 2027"). The
  * columns already carry the day numbers; what they do not say is the month.
+ * `lastDay` is the last column's date, six days on unless the view draws
+ * fewer (week-span.ts).
  */
-export function weekTitle(weekStart: DateTime, locale: string = 'vi'): string {
+export function weekTitle(weekStart: DateTime, locale: string = 'vi', lastDay?: DateTime): string {
   const first = weekStart.setLocale(locale)
-  const last = weekStart.plus({ days: 6 }).setLocale(locale)
+  const last = (lastDay ?? weekStart.plus({ days: 6 })).setLocale(locale)
   const isVi = locale === 'vi'
   if (first.month === last.month) {
     return isVi ? `Tháng ${first.month}, ${first.year}` : first.toFormat('MMMM yyyy')
@@ -109,13 +116,19 @@ export function weekTitle(weekStart: DateTime, locale: string = 'vi'): string {
 }
 
 /** The anchor date one page earlier (-1) or later (1) in `view`. List pages a
- *  month at a time, like Month. */
-export function stepAnchor(date: DateTime, view: CalendarViewType, direction: 1 | -1): DateTime {
+ *  month at a time, like Month; Week by as many days as it draws, a week for
+ *  the whole week or Monday to Friday. */
+export function stepAnchor(
+  date: DateTime,
+  view: CalendarViewType,
+  direction: 1 | -1,
+  weekSpan: WeekSpan = 'week'
+): DateTime {
   switch (view) {
     case 'day':
       return date.plus({ days: direction })
     case 'week':
-      return date.plus({ weeks: direction })
+      return stepWeekSpan(date, weekSpan, direction)
     case 'month':
     case 'list':
       return date.plus({ months: direction })
