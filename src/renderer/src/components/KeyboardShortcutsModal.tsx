@@ -39,7 +39,8 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         { keys: ['2', 'W'], description: t('shortcuts.weekView') },
         { keys: ['3', 'M'], description: t('shortcuts.monthView') },
         { keys: ['4', 'Y'], description: t('shortcuts.yearView') },
-        { keys: ['5', 'L'], description: t('shortcuts.listView') }
+        { keys: ['5', 'L'], description: t('shortcuts.listView') },
+        { keys: ['Alt + 1…9'], description: t('shortcuts.calendarSet') }
       ]
     },
     {

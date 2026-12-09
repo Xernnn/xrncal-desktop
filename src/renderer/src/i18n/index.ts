@@ -485,6 +485,13 @@ export const resources = {
         refreshFailed: 'Could not refresh the calendar',
         unsubscribeFailed: 'Could not remove the calendar'
       },
+      calendarSets: {
+        title: 'Sets',
+        save: 'Save shown calendars as a set',
+        name: 'Name',
+        update: 'Save shown calendars into {{name}}',
+        remove: 'Remove {{name}}'
+      },
       calendarList: {
         title: 'Calendars',
         thisComputer: 'On this computer',
@@ -529,6 +536,7 @@ export const resources = {
         monthView: 'Month view',
         yearView: 'Year view',
         listView: 'List view',
+        calendarSet: 'Show a calendar set',
         selectionGroup: 'Selecting an event',
         moveGroup: 'Moving the selected event',
         nextEvent: 'Next event',
@@ -1172,6 +1180,13 @@ export const resources = {
         refreshFailed: 'Không làm mới được lịch',
         unsubscribeFailed: 'Không xoá được lịch'
       },
+      calendarSets: {
+        title: 'Bộ lịch',
+        save: 'Lưu các lịch đang hiện thành bộ',
+        name: 'Tên',
+        update: 'Lưu các lịch đang hiện vào {{name}}',
+        remove: 'Xoá {{name}}'
+      },
       calendarList: {
         title: 'Lịch',
         thisComputer: 'Trên máy này',
@@ -1216,6 +1231,7 @@ export const resources = {
         monthView: 'Xem theo Tháng',
         yearView: 'Xem theo Năm',
         listView: 'Xem Danh sách',
+        calendarSet: 'Hiện một bộ lịch',
         selectionGroup: 'Chọn sự kiện',
         moveGroup: 'Di chuyển sự kiện đang chọn',
         nextEvent: 'Sự kiện kế tiếp',

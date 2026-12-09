@@ -69,6 +69,7 @@ describe('IPC Channels and Contracts', () => {
           autoBackup: true,
           closeToTray: true,
           launchAtLogin: false,
+          calendarSets: '',
           favoriteEmojis: '',
           welcomeDone: true,
           lastSeenZone: 'Australia/Sydney'

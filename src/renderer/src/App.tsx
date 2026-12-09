@@ -14,6 +14,14 @@ import {
 import { stepAnchor, weekTitle, type CalendarViewType } from '@shared/visible-range'
 import { asWeekSpan, weekSpanDays, type WeekSpan } from '@shared/week-span'
 import { recordEmojiUse } from '@shared/title-emoji'
+import {
+  activeCalendarSet,
+  calendarSetChanges,
+  parseCalendarSets,
+  removeCalendarSet,
+  saveCalendarSet,
+  serializeCalendarSets
+} from '@shared/calendar-sets'
 import { useVisibleRange } from './hooks/use-visible-range'
 import { useTheme } from './hooks/use-theme'
 import { useQueryRange } from './hooks/use-query-range'
@@ -251,6 +259,19 @@ const CalendarApp: React.FC = () => {
     if (span && span !== weekSpan) void setSetting('weekSpan', span)
   }
 
+  // Named sets of shown calendars (calendar-sets.ts), kept in the settings.
+  const calendarSets = useMemo(() => parseCalendarSets(settings.calendarSets), [settings.calendarSets])
+  const shownSet = activeCalendarSet(calendarSets, calendars)
+  const applyCalendarSet = (index: number, announce = false): void => {
+    const set = calendarSets[index]
+    if (!set) return
+    void data.setCalendarsVisibility(calendarSetChanges(set, calendars))
+    // From the keyboard the sidebar may be hidden: say which set it was.
+    if (announce) toast(set.name, { id: 'calendar-set', duration: 1500 })
+  }
+  const changeCalendarSets = (next: typeof calendarSets): void =>
+    void setSetting('calendarSets', serializeCalendarSets(next))
+
   const contextMenu = useCalendarContextMenu({
     occurrences,
     calendars,
@@ -445,6 +466,9 @@ const CalendarApp: React.FC = () => {
       case 'jumpToDate':
         setIsJumpOpen(true)
         break
+      case 'calendarSet':
+        applyCalendarSet(command.index, true)
+        break
     }
   }
 
@@ -573,6 +597,11 @@ const CalendarApp: React.FC = () => {
               )
             }
             onAddAccount={() => setAccountsDialog([{ name: 'list' }, { name: 'add' }])}
+            calendarSets={calendarSets}
+            activeCalendarSet={shownSet}
+            onApplyCalendarSet={(index) => applyCalendarSet(index)}
+            onSaveCalendarSet={(name) => changeCalendarSets(saveCalendarSet(calendarSets, name, calendars))}
+            onRemoveCalendarSet={(index) => changeCalendarSets(removeCalendarSet(calendarSets, index))}
           />
         )}
 

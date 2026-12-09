@@ -79,6 +79,7 @@
     "tests/jump-to-date-dialog.test.ts",
     "tests/snooze-setting.test.ts",
     "tests/week-span.test.ts",
-    "tests/monthly-weekday.test.ts"
+    "tests/monthly-weekday.test.ts",
+    "tests/calendar-sets.test.ts"
   ]
 }
