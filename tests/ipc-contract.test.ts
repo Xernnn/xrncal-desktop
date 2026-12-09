@@ -52,6 +52,7 @@ describe('IPC Channels and Contracts', () => {
           timeFormat: '24h',
           theme: 'light',
           autoHideHeader: true,
+          weekSpan: 'week',
           dayStartHour: 7,
           hourBlockSize: 'medium',
           secondaryTimezone: '',

@@ -12,7 +12,7 @@ import {
   type CursorSelection
 } from '@shared/keyboard-nav'
 import { stepAnchor, weekTitle, type CalendarViewType } from '@shared/visible-range'
-import { startOfWeek } from '@shared/week-start'
+import { asWeekSpan, weekSpanDays, type WeekSpan } from '@shared/week-span'
 import { recordEmojiUse } from '@shared/title-emoji'
 import { useVisibleRange } from './hooks/use-visible-range'
 import { useTheme } from './hooks/use-theme'
@@ -84,6 +84,7 @@ const CalendarApp: React.FC = () => {
   const { themeConfig, isDark } = useTheme()
   const displayPreferences = useMemo(() => displayPreferencesOf(settings), [settings])
   const { firstDayOfWeek, dragSnapMinutes, defaultEventMinutes } = displayPreferences
+  const weekSpan = asWeekSpan(settings.weekSpan)
 
   const [currentView, setCurrentView] = useState<CalendarViewType>('week')
   const [anchorDate, setAnchorDate] = useState<DateTime>(() => DateTime.local())
@@ -122,7 +123,7 @@ const CalendarApp: React.FC = () => {
   }, [])
   const closeEditor = useCallback(() => setIsEditorOpen(false), [])
 
-  const visibleRange = useVisibleRange(anchorDate, currentView, i18n.language, firstDayOfWeek)
+  const visibleRange = useVisibleRange(anchorDate, currentView, i18n.language, firstDayOfWeek, weekSpan)
   const { queryRange, extendList } = useQueryRange(anchorDate, currentView, visibleRange)
   // Held back until the settings are in: the week start decides the range.
   const data = useCalendarData(queryRange, ready)
@@ -237,12 +238,18 @@ const CalendarApp: React.FC = () => {
   )
 
   const page = useCallback(
-    (direction: 1 | -1) => setAnchorDate((d) => stepAnchor(d, currentView, direction)),
-    [currentView]
+    (direction: 1 | -1) => setAnchorDate((d) => stepAnchor(d, currentView, direction, weekSpan)),
+    [currentView, weekSpan]
   )
   const handlePrev = useCallback(() => page(-1), [page])
   const handleNext = useCallback(() => page(1), [page])
   const handleToday = useCallback(() => setAnchorDate(DateTime.local()), [])
+
+  /** A view picked in the view menu; a Week row also says which days it draws. */
+  const changeView = (view: CalendarViewType, span?: WeekSpan): void => {
+    setCurrentView(view)
+    if (span && span !== weekSpan) void setSetting('weekSpan', span)
+  }
 
   const contextMenu = useCalendarContextMenu({
     occurrences,
@@ -456,22 +463,24 @@ const CalendarApp: React.FC = () => {
   // Day view heads its column with the full date, so the bar would only repeat
   // it. Week view's columns carry day numbers but not the month, which is what
   // the bar says there.
+  const weekDays = weekSpanDays(anchorDate, firstDayOfWeek, weekSpan)
   const appHeader = (
     <AppHeader
       title={
         currentView === 'day'
           ? ''
           : currentView === 'week'
-            ? weekTitle(startOfWeek(anchorDate, firstDayOfWeek), i18n.language)
+            ? weekTitle(weekDays[0], i18n.language, weekDays[weekDays.length - 1])
             : visibleRange.label
       }
       currentView={currentView}
+      weekSpan={weekSpan}
       showSidebarToggle={settings.showMiniCalendar}
       onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
       onPrev={handlePrev}
       onNext={handleNext}
       onNewEvent={() => openEditorForDate(anchorDate)}
-      onChangeView={setCurrentView}
+      onChangeView={changeView}
       onSearch={() => setIsSearchPaletteOpen(true)}
       onJumpToDate={() => setIsJumpOpen(true)}
       onOpenMenu={() => {
@@ -595,6 +604,7 @@ const CalendarApp: React.FC = () => {
               occurrences={occurrences}
               showLunar={settings.showLunar}
               showWeekNumbers={settings.showWeekNumbers}
+              weekSpan={weekSpan}
               previewSlot={draftPreview}
               onSelectSlot={(start, end, meta) => openEditorForSlot(start, end, meta?.allDay, meta?.clientX)}
               onSelectOccurrence={handleSelectOccurrence}

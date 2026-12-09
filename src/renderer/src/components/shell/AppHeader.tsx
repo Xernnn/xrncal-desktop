@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, Menu, Plus, Search, Settings } from 'lucide-react'
 import type { CalendarViewType } from '@shared/visible-range'
+import type { WeekSpan } from '@shared/week-span'
 import ViewSwitcher from './ViewSwitcher'
 
 /** The period's name, as a button that looks like the heading it is. */
@@ -11,12 +12,14 @@ interface AppHeaderProps {
   onOpenMenu: () => void
   title: string
   currentView: CalendarViewType
+  /** The days Week view draws (the view menu's Week rows). */
+  weekSpan?: WeekSpan
   showSidebarToggle?: boolean
   onToggleSidebar: () => void
   onPrev: () => void
   onNext: () => void
   onNewEvent: () => void
-  onChangeView: (view: CalendarViewType) => void
+  onChangeView: (view: CalendarViewType, span?: WeekSpan) => void
   onSearch: () => void
   /** The period's name was clicked: go to a date. */
   onJumpToDate: () => void
@@ -32,6 +35,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onOpenMenu,
   title,
   currentView,
+  weekSpan,
   showSidebarToggle = true,
   onToggleSidebar,
   onPrev,
@@ -110,7 +114,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <Search className="h-4 w-4" />
         </button>
 
-        <ViewSwitcher currentView={currentView} onChange={onChangeView} />
+        <ViewSwitcher currentView={currentView} weekSpan={weekSpan} onChange={onChangeView} />
         <button
           type="button"
           onClick={onOpenMenu}
