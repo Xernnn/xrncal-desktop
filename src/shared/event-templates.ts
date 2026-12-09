@@ -93,13 +93,16 @@ export function removeEventTemplate(templates: EventTemplate[], index: number): 
 /**
  * The templates a typed title finds: each word typed starts a word of the
  * template's title ("gy" finds "🏋️ Gym", "hop nhom" finds "Họp nhóm"), those
- * whose title starts with what was typed first.
+ * whose title starts with what was typed first. Not one whose title is
+ * already the title, exactly - picked, or opened from the Create menu - which
+ * would only offer itself again.
  */
 export function matchEventTemplates(templates: EventTemplate[], typed: string, limit = 3): EventTemplate[] {
   const query = key(typed)
   if (!query) return []
   const words = query.split(' ')
   const scored = templates
+    .filter((template) => template.title !== typed.trim())
     .map((template, index) => {
       const title = key(template.title)
       const titleWords = title.split(' ')

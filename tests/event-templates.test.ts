@@ -80,6 +80,8 @@ describe('event templates', () => {
     expect(matchEventTemplates(list, 'bag').map((t) => t.title)).toEqual(['Gym bag'])
     expect(matchEventTemplates(list, 'gym tomorrow')).toEqual([])
     expect(matchEventTemplates(list, '  ')).toEqual([])
+    // Once picked the title is the template's: it is not offered again.
+    expect(matchEventTemplates(list, '🏋️ Gym').map((t) => t.title)).toEqual(['Gym bag'])
   })
 
   it('are made from an event: its length, its time, and the rest', () => {
