@@ -76,7 +76,7 @@ xrncal/
 │   │       │   ├── YearView.tsx
 │   │       │   └── ListView.tsx
 │   │       ├── components/      # UI components
-│   │       │   ├── shell/       # AppHeader.tsx, AppSidebar.tsx (mini calendar + SidebarCalendars.tsx), ViewSwitcher.tsx
+│   │       │   ├── shell/       # AppHeader.tsx, AppSidebar.tsx (mini calendar + SidebarCalendarSets.tsx + SidebarCalendars.tsx), ViewSwitcher.tsx
 │   │       │   ├── accounts/    # AccountsDialog.tsx (page stack), AccountViews.tsx, AddAccountViews.tsx, CalendarToggle.tsx, ProviderMark.tsx
 │   │       │   ├── ui/          # Primitives: TextInput, TextArea, NumberInput, CustomSelect, DatePicker, TimePicker, ToggleSwitch, Checkbox, FormRow, ContextMenu, toast, index.ts
 │   │       │   ├── MiniCalendar.tsx
@@ -118,6 +118,10 @@ xrncal/
 │       ├── natural-entry.ts     # Dates, times and repeats typed into a new event's title (vi + en), and applying them
 │       ├── jump-date.ts         # The day typed into "go to a date" (Ctrl+G): natural-entry's days plus a month, a year, Tết
 │       ├── snooze.ts            # The snooze lengths (the phone's) and the setting's fallback
+│       ├── week-span.ts         # The days Week view draws: the week, Monday to Friday, or 4 or 3 days; paging by them
+│       ├── calendar-sets.ts     # Named sets of shown calendars (Alt+1..9): saving, the changes one makes, the one shown now
+│       ├── event-templates.ts   # Events saved as templates: storing, finding by typed words, the times one starts at
+│       ├── monthly-weekday.ts   # "Monthly on the fourth / last Friday": the choices for a start, BYDAY written and read
 │       ├── oauth-client.ts      # An OAuth client typed into the app: checks on it, what the renderer may know, Microsoft's redirect
 │       ├── print-layout.ts      # A printed week or month: its days, bars, hour window, lines per cell, file name
 │       ├── all-day.ts           # Floating-date vs instant: inclusive/exclusive ends, day keys
@@ -352,7 +356,7 @@ tests/
 └── undo-restore.test.ts           # Bringing a deleted event back, before and after its push
 ```
 
-**Total: about 1,530 unit tests across 172 files, all passing**, plus 32 Playwright tests in `e2e/` that
+**Total: about 1,580 unit tests across 176 files, all passing**, plus 32 Playwright tests in `e2e/` that
 drive the built app and 43 in `tests/integration/` that sync with a real Radicale server
 (`docs/deployment-guide.md`, "Running Tests").
 
