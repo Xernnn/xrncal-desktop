@@ -53,6 +53,14 @@ import { leadingEmoji, titleFromSuggestion, withLeadingEmoji, withoutLeadingEmoj
 import { useToday } from '../hooks/use-now'
 import { useDialogFocus } from '../hooks/use-dialog-focus'
 import { parseEntry, applyEntry, ENTRY_WEEKDAYS, type EntrySlot, type ParsedEntry } from '@shared/natural-entry'
+import {
+  isMonthlyWeekdayPreset,
+  monthlyByDay,
+  monthlyWeekdayChoices,
+  presetForByDay,
+  repeatPresetFor,
+  weekdayInMonth
+} from '@shared/monthly-weekday'
 
 export interface EventEditorInitialData {
   occurrence?: ExpandedOccurrence
@@ -159,16 +167,20 @@ function untilDate(until: string, shownIn: string): string {
 
 /**
  * True when the rule says nothing the friendly controls cannot show, so a save
- * that builds it again from them gives the same rule. Days (BYDAY) are only
- * the weekly controls': "the second Tuesday" (MONTHLY;BYDAY=2TU) has no
- * control, and read as plain monthly it was saved as the start's date each
- * month. An UNTIL that cannot be read would be dropped.
+ * that builds it again from them gives the same rule. Days (BYDAY) are the
+ * weekly controls', or a monthly weekday the list offers for this `start`
+ * ("the second Tuesday", "the last Friday"); any other monthly BYDAY - two
+ * days, a fifth, a weekday the start is not on - has no control, and read as
+ * plain monthly it was saved as the start's date each month. An UNTIL that
+ * cannot be read would be dropped.
  */
-function isSimpleRrule(rrule: string, parts: Record<string, string>): boolean {
+function isSimpleRrule(rrule: string, parts: Record<string, string>, start: DateTime): boolean {
   if (!rrule.split(';').every((part) => RRULE_KNOWN_KEYS.has(part.split('=')[0]))) return false
   if (parts.BYDAY !== undefined) {
     const days = parts.BYDAY.split(',')
-    if (parts.FREQ !== 'WEEKLY' || !days.every((d) => (WEEKDAY_CODES as readonly string[]).includes(d))) return false
+    const weekly = parts.FREQ === 'WEEKLY' && days.every((d) => (WEEKDAY_CODES as readonly string[]).includes(d))
+    const monthly = parts.FREQ === 'MONTHLY' && presetForByDay(parts.BYDAY, start) !== null
+    if (!weekly && !monthly) return false
   }
   return parts.UNTIL === undefined || untilDate(parts.UNTIL, 'utc') !== ''
 }
@@ -318,8 +330,10 @@ export function initialForm(
     if (!evt.rrule) return { ...base, ...NO_RECURRENCE }
 
     const parts = parseRruleParts(evt.rrule)
-    const simple = isSimpleRrule(evt.rrule, parts)
+    const simple = isSimpleRrule(evt.rrule, parts, startLocal)
     const presetByFreq: Record<string, string> = { DAILY: 'daily', WEEKLY: 'weekly', MONTHLY: 'monthly', YEARLY: 'yearly' }
+    // "The fourth Friday" and "the last Friday" are monthly repeats of their own.
+    const monthlyWeekday = parts.FREQ === 'MONTHLY' && parts.BYDAY ? presetForByDay(parts.BYDAY, startLocal) : null
     let end: Pick<EditorForm, 'recurrenceEnd' | 'recurrenceUntil' | 'storedUntil' | 'recurrenceCount'> = {
       recurrenceEnd: 'never',
       recurrenceUntil: '',
@@ -339,10 +353,10 @@ export function initialForm(
     return {
       ...base,
       ...NO_RECURRENCE,
-      recurrencePreset: (simple && presetByFreq[parts.FREQ]) || 'custom',
+      recurrencePreset: (simple && (monthlyWeekday ?? presetByFreq[parts.FREQ])) || 'custom',
       customRrule: evt.rrule,
       recurrenceInterval: parts.INTERVAL ? Math.max(1, parseInt(parts.INTERVAL, 10) || 1) : 1,
-      recurrenceByDay: parts.BYDAY ? parts.BYDAY.split(',') : [],
+      recurrenceByDay: parts.BYDAY && !monthlyWeekday ? parts.BYDAY.split(',') : [],
       ...end
     }
   }
@@ -416,6 +430,8 @@ const RECURRENCE_FREQ: Record<string, string> = {
   daily: 'DAILY',
   weekly: 'WEEKLY',
   monthly: 'MONTHLY',
+  'monthly-nth': 'MONTHLY',
+  'monthly-last': 'MONTHLY',
   yearly: 'YEARLY'
 }
 
@@ -469,6 +485,11 @@ export function repeatRule(
   if (controls.recurrenceInterval > 1) parts.push(`INTERVAL=${controls.recurrenceInterval}`)
   if (controls.recurrencePreset === 'weekly' && controls.recurrenceByDay.length > 0) {
     parts.push(`BYDAY=${controls.recurrenceByDay.join(',')}`)
+  }
+  // The weekday and its place in the month are the start's as it is now.
+  if (isMonthlyWeekdayPreset(controls.recurrencePreset)) {
+    const start = DateTime.fromISO(controls.startDateStr)
+    if (start.isValid) parts.push(`BYDAY=${monthlyByDay(controls.recurrencePreset, start)}`)
   }
   if (controls.recurrenceEnd === 'onDate' && controls.recurrenceUntil) {
     if (keepsUntil) {
@@ -687,18 +708,29 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
     [calendars, t, stored, moveFrom]
   )
 
-  const recurrenceOptions = useMemo(
-    () => [
+  // "Monthly on the fourth Friday" and "... the last Friday", for the start's
+  // weekday, follow plain Monthly as in Google Calendar.
+  const repeatStart = useMemo(() => DateTime.fromISO(startDateStr).setLocale(i18n.language), [startDateStr, i18n.language])
+  const recurrenceOptions = useMemo(() => {
+    const weekdayName = repeatStart.isValid ? repeatStart.toFormat('cccc') : ''
+    const nth = repeatStart.isValid ? weekdayInMonth(repeatStart).nth : 1
+    return [
       { value: 'none', label: t('editor.repeatNone') },
       { value: 'daily', label: t('editor.repeatDaily') },
       { value: 'weekly', label: t('editor.repeatWeekly') },
       { value: 'monthly', label: t('editor.repeatMonthly') },
+      ...monthlyWeekdayChoices(repeatStart).map((choice) => ({
+        value: choice,
+        label:
+          choice === 'monthly-last'
+            ? t('editor.repeatMonthlyLast', { day: weekdayName })
+            : t('editor.repeatMonthlyNth', { day: weekdayName, nth: t(`editor.repeatOrdinal.${nth}`) })
+      })),
       { value: 'yearly', label: t('editor.repeatYearly') },
       { value: 'lunar-yearly', label: t('editor.repeatLunar') },
       { value: 'custom', label: t('editor.repeatCustom') }
-    ],
-    [t]
-  )
+    ]
+  }, [t, repeatStart])
 
   // While creating a brand-new event, mirror the form's current slot + color onto
   // the calendar behind the dialog - editing an existing occurrence already has its
@@ -973,6 +1005,9 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
   }
 
   const isLunarYearly = recurrencePreset === 'lunar-yearly'
+  // A weekday repeat follows the start: "the fourth Friday" moved to a fifth
+  // Friday shows, and saves, as "the last Friday".
+  const shownPreset = repeatPresetFor(recurrencePreset, repeatStart)
 
   const selectedCalendar = (calendars || []).find((c) => c.id === calendarId)
 
@@ -1033,7 +1068,7 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
     else if (allDay) parts.push(t('editor.allDay'))
     else parts.push(`${formatClockTimeStr(startTimeStr, timeFormat)}–${formatClockTimeStr(endTimeStr, timeFormat)}`)
     if (!isLunarYearly && recurrencePreset !== 'none' && recurrencePreset !== 'custom') {
-      parts.push(recurrenceOptions.find((o) => o.value === recurrencePreset)?.label ?? '')
+      parts.push(recurrenceOptions.find((o) => o.value === shownPreset)?.label ?? '')
     }
     return parts.filter(Boolean).join(' · ')
   })()
@@ -1439,7 +1474,7 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
             {/* Repeat sits right under the dates it repeats, not at the foot of the form. */}
             <FormRow label={t('editor.repeat')} divider={recurrencePreset === 'none' || recurrencePreset === 'custom'}>
               <CustomSelect
-                value={recurrencePreset}
+                value={shownPreset}
                 onChange={(val) => {
                   editSchedule(setRecurrencePreset, val)
                   // A new giỗ gets a day's notice unless there is an all-day
@@ -1461,7 +1496,7 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
               />
             </FormRow>
 
-            {(['daily', 'weekly', 'monthly', 'yearly'] as string[]).includes(recurrencePreset) && (
+            {(['daily', 'weekly', 'monthly', 'monthly-nth', 'monthly-last', 'yearly'] as string[]).includes(shownPreset) && (
               <FormRow label="" divider alignTop>
                 <div className="w-full space-y-2.5 py-1.5">
                   <div className="flex items-center gap-2">
@@ -1478,8 +1513,10 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
                           daily: 'editor.repeatUnitDaily',
                           weekly: 'editor.repeatUnitWeekly',
                           monthly: 'editor.repeatUnitMonthly',
+                          'monthly-nth': 'editor.repeatUnitMonthly',
+                          'monthly-last': 'editor.repeatUnitMonthly',
                           yearly: 'editor.repeatUnitYearly'
-                        }[recurrencePreset] as string
+                        }[shownPreset] as string
                       )}
                     </span>
                   </div>

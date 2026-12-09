@@ -78,6 +78,7 @@
     "tests/undo-series-from-first-date.test.ts",
     "tests/jump-to-date-dialog.test.ts",
     "tests/snooze-setting.test.ts",
-    "tests/week-span.test.ts"
+    "tests/week-span.test.ts",
+    "tests/monthly-weekday.test.ts"
   ]
 }
