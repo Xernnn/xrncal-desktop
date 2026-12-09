@@ -23,6 +23,7 @@ const { createSqliteDriver } = await import('../src/main/db/sqlite-driver')
 const { runMigrations, seedDefaultData } = await import('../src/main/db/database')
 const { EventsRepo } = await import('../src/main/db/repos/events-repo')
 const { SettingsRepo } = await import('../src/main/db/repos/settings-repo')
+const { CalendarsRepo } = await import('../src/main/db/repos/calendars-repo')
 const { ReminderScheduler } = await import('../src/main/notifications/reminder-scheduler')
 
 const CAL = 'calendar-local-default'
@@ -257,5 +258,27 @@ describe('ReminderScheduler', () => {
 
     expect(shown).toHaveLength(2)
     expect(scheduler.listActive()).toHaveLength(0)
+  })
+
+  it('rings a hidden calendar\'s reminders too, as One Calendar does: a calendar set only changes what is shown', () => {
+    // Alt+1 for a "Work" set hides every other calendar; before, their
+    // reminders went quiet with them.
+    const calendars = new CalendarsRepo(db)
+    const family = calendars.createCalendar({ name: 'Family', color: '#e67c73' })
+    calendars.updateCalendar(family.id, { isVisible: false })
+    calendars.updateCalendar(CAL, { isVisible: false })
+    timed('2026-04-01T09:00:00.000Z')
+    events.createEvent({
+      calendarId: family.id,
+      title: 'School pickup',
+      dtStartUtc: '2026-04-01T09:00:00.000Z',
+      dtEndUtc: '2026-04-01T09:30:00.000Z',
+      reminders: [{ minutesBefore: 10 }]
+    })
+
+    scheduler.tick(Date.parse('2026-04-01T08:50:00Z'))
+
+    expect(shown.map((n) => n.title).sort()).toEqual(['Meeting', 'School pickup'])
+    expect(scheduler.listActive()).toHaveLength(2)
   })
 })
