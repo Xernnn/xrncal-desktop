@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import React from 'react'
 import { renderToString } from 'react-dom/server'
-import { DateTime } from 'luxon'
+import { DateTime, Settings } from 'luxon'
 import '../src/renderer/src/i18n'
 import {
   MAX_EVENT_TEMPLATES,
@@ -14,7 +14,7 @@ import {
   templateTimes,
   type EventTemplate
 } from '../src/shared/event-templates'
-import EventEditorDialog, { initialForm } from '../src/renderer/src/editor/EventEditorDialog'
+import EventEditorDialog, { initialForm, withTemplate } from '../src/renderer/src/editor/EventEditorDialog'
 import AppHeader from '../src/renderer/src/components/shell/AppHeader'
 import type { Calendar } from '../src/shared/event-model'
 
@@ -162,6 +162,58 @@ describe('a new event from a template', () => {
       startDateStr: '2026-12-10',
       endDateStr: '2026-12-12'
     })
+  })
+})
+
+describe('templates across a daylight-saving change', () => {
+  // Sydney's clocks go from 02:00 to 03:00 in the night of 3-4 October 2026.
+  const sydney = 'Australia/Sydney'
+  const sleep: EventTemplate = { title: 'Sleep', allDay: false, minutes: 480, days: 1, startTime: '22:00' }
+  const inZone = <T>(zone: string, run: () => T): T => {
+    const previous = Settings.defaultZone
+    Settings.defaultZone = zone
+    try {
+      return run()
+    } finally {
+      Settings.defaultZone = previous
+    }
+  }
+
+  it('add the length on the clock, as the phone does: 22:00 for 480 minutes ends at 06:00', () => {
+    const times = templateTimes(sleep, DateTime.fromISO('2026-10-03T10:00', { zone: sydney }), false)
+    expect([times.start.toFormat('yyyy-MM-dd HH:mm'), times.end.toFormat('yyyy-MM-dd HH:mm')]).toEqual([
+      '2026-10-03 22:00',
+      '2026-10-04 06:00'
+    ])
+    // Saved from that night, the template is 480 minutes, not the seven hours that passed.
+    expect(
+      templateFromEvent({
+        title: 'Sleep',
+        allDay: false,
+        start: times.start,
+        end: times.end,
+        calendarId: '',
+        color: '',
+        location: '',
+        reminders: []
+      }).minutes
+    ).toBe(480)
+  })
+
+  it('fill the editor with the same night on a laptop in Sydney', () => {
+    const form = inZone(sydney, () =>
+      initialForm({ initialStart: DateTime.fromISO('2026-10-03T09:00', { zone: sydney }), template: sleep }, calendars, [], 60)
+    )
+    expect(form).toMatchObject({ startDateStr: '2026-10-03', startTimeStr: '22:00', endDateStr: '2026-10-04', endTimeStr: '06:00' })
+  })
+
+  it('read the form in its own time zone, not the laptop\'s', () => {
+    // 02:30 is skipped in Sydney that night: the event's zone makes it 03:30,
+    // as the save will, where the laptop's (UTC) kept a time that never comes.
+    const early: EventTemplate = { title: 'Early', allDay: false, minutes: 30, days: 1, startTime: '02:30' }
+    const blank = inZone(sydney, () => initialForm({ initialStart: DateTime.fromISO('2026-10-04T09:00', { zone: sydney }) }, calendars, [], 60))
+    const form = inZone('UTC', () => withTemplate({ ...blank, tzid: sydney }, early, calendars, false))
+    expect(form).toMatchObject({ startDateStr: '2026-10-04', startTimeStr: '03:30', endTimeStr: '04:00' })
   })
 })
 

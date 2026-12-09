@@ -402,7 +402,8 @@ export function withTemplate(
   calendars: Calendar[],
   keepClock: boolean
 ): EditorForm {
-  const day = DateTime.fromISO(`${form.startDateStr}T${form.allDay ? '09:00' : form.startTimeStr}`)
+  // The form's times are on its event's clock, as a save reads them.
+  const day = DateTime.fromISO(`${form.startDateStr}T${form.allDay ? '09:00' : form.startTimeStr}`, { zone: editZone(form.tzid) })
   const times = templateTimes(template, day, keepClock && !form.allDay)
   const calendar = calendars.find((c) => c.id === template.calendarId && !c.isReadOnly)
   return {

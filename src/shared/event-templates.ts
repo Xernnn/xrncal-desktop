@@ -126,11 +126,16 @@ export interface TemplateSource {
   reminders: EventReminder[]
 }
 
+/** `time` on the clock: its date and time as written, whatever its zone. */
+const onTheClock = (time: DateTime): DateTime => time.setZone('utc', { keepLocalTime: true })
+
 export function templateFromEvent(source: TemplateSource): EventTemplate {
   const template: EventTemplate = {
     title: source.title.trim(),
     allDay: source.allDay,
-    minutes: source.allDay ? 60 : Math.max(1, Math.round(source.end.diff(source.start, 'minutes').minutes)),
+    minutes: source.allDay
+      ? 60
+      : Math.max(1, Math.round(onTheClock(source.end).diff(onTheClock(source.start), 'minutes').minutes)),
     days: source.allDay
       ? Math.max(1, Math.round(source.end.startOf('day').diff(source.start.startOf('day'), 'days').days) + 1)
       : 1,
@@ -147,6 +152,10 @@ export function templateFromEvent(source: TemplateSource): EventTemplate {
  * When an event started from `template` is: on `day`, at the template's time
  * unless `keepClock` (it was started on a slot, whose time stands), and as
  * long as the template. All-day: the start's date, and `days` dates on.
+ *
+ * The length is counted on the clock, as on the phone, not as time that
+ * passes: "Sleep" at 22:00 for 480 minutes ends at 06:00 on the night the
+ * clocks go forward too, not at 07:00.
  */
 export function templateTimes(
   template: EventTemplate,
@@ -162,5 +171,6 @@ export function templateTimes(
     const [hour, minute] = template.startTime.split(':').map(Number)
     start = day.set({ hour, minute, second: 0, millisecond: 0 })
   }
-  return { start, end: start.plus({ minutes: template.minutes }), allDay: false }
+  const end = onTheClock(start).plus({ minutes: template.minutes }).setZone(start.zone, { keepLocalTime: true })
+  return { start, end, allDay: false }
 }
