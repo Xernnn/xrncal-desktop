@@ -121,17 +121,20 @@ export class ReminderScheduler {
   }
 
   tick(nowMs = Date.now()): void {
+    // Every calendar rings, shown or hidden, as in One Calendar: hiding one
+    // (by hand, or with a calendar set's Alt+1) changes what is drawn, not
+    // what reminds you.
     const calendars = this.calendarsRepo.listCalendars()
-    const visibleIds = calendars.filter((c) => c.isVisible).map((c) => c.id)
+    const calendarIds = calendars.map((c) => c.id)
     // A day either side: an all-day event's anchor is local midnight, which
     // can sit up to fourteen hours away from the UTC midnight it is stored at.
     // The range query returns what overlaps it, so anything still under way is
     // in it too.
     const occurrences =
-      visibleIds.length === 0
+      calendarIds.length === 0
         ? []
         : this.eventsRepo.queryEventsByRange(
-            visibleIds,
+            calendarIds,
             new Date(nowMs - DAY_MS).toISOString(),
             new Date(nowMs + this.maxLeadMinutes() * 60_000 + DAY_MS).toISOString()
           )
