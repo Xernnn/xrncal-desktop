@@ -247,18 +247,22 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 
 **Lịch**
 - 5 view: Ngày, Tuần, Tháng, Năm, Danh sách — mỗi trang một kỳ; Năm vừa đủ mười hai tháng trên màn hình, tô mỗi ngày theo màu sự kiện và chuyển từng năm một
+- Tuần còn có thể là tuần làm việc (Thứ hai đến Thứ sáu) hoặc 4 hay 3 ngày từ ngày đang xem, chọn trong menu view và được nhớ
 - Bấm vào ô trống hoặc sự kiện để mở cửa sổ sự kiện đầy đủ, hoặc nút Tạo trên thanh tiêu đề; chuột phải vào sự kiện để sửa, nhân bản hoặc xoá, hoặc vào một ngày để tạo sự kiện ở đó
 - Kéo-thả, resize mép, quét chọn khoảng giờ
 - Bước snap 15 / 30 / 60 phút, và bước riêng cho danh sách giờ trong cửa sổ sự kiện
 - Sự kiện mới dài bao lâu là do bạn đặt (15 phút đến 2 giờ) khi bấm vào ô trống, bấm chuột phải hoặc nút Tạo; khoảng giờ quét chọn thì giữ nguyên độ dài
 - Thêm biểu tượng cảm xúc trước tiêu đề bằng một nút trong cửa sổ sự kiện ("🍴 Ăn trưa"), những biểu tượng hay dùng nằm trên cùng
 - Gõ thời gian ngay vào tiêu đề: "Họp 3h chiều thứ 6", "Ăn trưa mai 12h30", "Chạy bộ 6h sáng hàng ngày" tự điền ngày, giờ và lặp lại, tiêu đề lưu không kèm những chữ đó; nút × giữ nguyên tiêu đề như đã gõ
+- Mẫu sự kiện: lưu một sự kiện (tiêu đề, độ dài, giờ, lịch, màu, địa điểm, nhắc nhở) bằng nút đánh dấu trong cửa sổ sự kiện, rồi tạo từ mũi tên cạnh nút Tạo hoặc gõ tên mẫu vào tiêu đề sự kiện mới
+- Lặp hàng tháng theo thứ: "Hàng tháng vào Thứ Sáu thứ tư", và "Thứ Sáu cuối cùng" khi ngày bắt đầu nằm trong tuần cuối tháng
 - Lặp lại: lần này / từ đây trở đi / cả chuỗi; một ngày của chuỗi, hoặc phần còn lại, chuyển được sang lịch khác
 - Xoá thì hiện nút Hoàn tác thay vì hỏi trước, và `Ctrl+Z` hoàn tác lần di chuyển, đổi độ dài, sao chép hoặc xoá
 - Đến ngày bất kỳ: `Ctrl+G` hoặc bấm vào tên tháng, rồi gõ "15/3/2024", "tháng 3 2023", "thứ 6 tuần sau" hay "tết 2024"
 - In tuần hoặc tháng, hay lưu thành PDF: một trang A4, có cả âm lịch
 - Sự kiện nhiều ngày, cả ngày, số tuần ISO; tuần bắt đầu từ Thứ hai, Chủ nhật hoặc Thứ bảy
 - Múi giờ thứ hai cạnh cột giờ cho lịch xuyên quốc gia
+- Bộ lịch: đặt tên cho các lịch đang hiện (Công việc, Gia đình, Tất cả) ở thanh bên, rồi đổi bằng một cú bấm hoặc `Alt+1`…`Alt+9`
 
 </td>
 <td width="50%" valign="top">
@@ -319,6 +323,7 @@ các sự kiện đang hiển thị; mọi phím còn lại tác động lên s�
 | `Ctrl+G` | Đến một ngày (hoặc bấm vào tên của tháng, tuần đang xem) |
 | `←` `K` · `→` `J` | Kỳ trước · kỳ kế tiếp (hoặc `PgUp` / `PgDn`) |
 | `1` `2` `3` `4` `5` | Ngày · Tuần · Tháng · Năm · Danh sách (hoặc `D` `W` `M` `Y` `L`) |
+| `Alt+1` … `Alt+9` | Hiện một bộ lịch |
 | `↑` `↓` | Sự kiện trước · sự kiện kế tiếp |
 | `Enter` | Mở sự kiện đang chọn (hoặc tạo mới) |
 | `Del` `⌫` | Xóa sự kiện đang chọn |
