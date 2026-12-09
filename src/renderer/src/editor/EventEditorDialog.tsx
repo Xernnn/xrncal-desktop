@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DateTime, IANAZone } from 'luxon'
-import { Trash2, X, Share2, Link as LinkIcon, Users, Check, Sparkles } from 'lucide-react'
+import { Trash2, X, Share2, Link as LinkIcon, Users, Check, Sparkles, BookmarkPlus } from 'lucide-react'
 import type {
   Calendar,
   CalendarAccount,
@@ -53,6 +53,15 @@ import { leadingEmoji, titleFromSuggestion, withLeadingEmoji, withoutLeadingEmoj
 import { useToday } from '../hooks/use-now'
 import { useDialogFocus } from '../hooks/use-dialog-focus'
 import { parseEntry, applyEntry, ENTRY_WEEKDAYS, type EntrySlot, type ParsedEntry } from '@shared/natural-entry'
+import {
+  isMonthlyWeekdayPreset,
+  monthlyByDay,
+  monthlyWeekdayChoices,
+  presetForByDay,
+  repeatPresetFor,
+  weekdayInMonth
+} from '@shared/monthly-weekday'
+import { matchEventTemplates, templateFromEvent, templateTimes, type EventTemplate } from '@shared/event-templates'
 
 export interface EventEditorInitialData {
   occurrence?: ExpandedOccurrence
@@ -64,6 +73,9 @@ export interface EventEditorInitialData {
   initialAllDay?: boolean
   /** Viewport X of the slot or event it was opened from — the panel opens on the opposite side (the right without one). */
   initialClientX?: number
+  /** A new event started from a template (the Create menu): its title,
+   *  calendar, colour, place, reminders and length, on initialStart's day. */
+  template?: EventTemplate
 }
 
 /** Live snapshot of a not-yet-saved new event, so the calendar behind the dialog can
@@ -119,6 +131,10 @@ interface EventEditorDialogProps {
   /** An emoji was picked for the title: counted towards the picker's
    *  "frequently used" row, whether or not the event is then saved. */
   onEmojiPicked?: (emoji: string) => void
+  /** The saved templates, offered as a new event's title is typed. */
+  templates?: EventTemplate[]
+  /** "Save as template": the form as it stands, kept as a template. */
+  onSaveTemplate?: (template: EventTemplate) => void
 }
 
 const LUNAR_MONTHS = [
@@ -159,16 +175,20 @@ function untilDate(until: string, shownIn: string): string {
 
 /**
  * True when the rule says nothing the friendly controls cannot show, so a save
- * that builds it again from them gives the same rule. Days (BYDAY) are only
- * the weekly controls': "the second Tuesday" (MONTHLY;BYDAY=2TU) has no
- * control, and read as plain monthly it was saved as the start's date each
- * month. An UNTIL that cannot be read would be dropped.
+ * that builds it again from them gives the same rule. Days (BYDAY) are the
+ * weekly controls', or a monthly weekday the list offers for this `start`
+ * ("the second Tuesday", "the last Friday"); any other monthly BYDAY - two
+ * days, a fifth, a weekday the start is not on - has no control, and read as
+ * plain monthly it was saved as the start's date each month. An UNTIL that
+ * cannot be read would be dropped.
  */
-function isSimpleRrule(rrule: string, parts: Record<string, string>): boolean {
+function isSimpleRrule(rrule: string, parts: Record<string, string>, start: DateTime): boolean {
   if (!rrule.split(';').every((part) => RRULE_KNOWN_KEYS.has(part.split('=')[0]))) return false
   if (parts.BYDAY !== undefined) {
     const days = parts.BYDAY.split(',')
-    if (parts.FREQ !== 'WEEKLY' || !days.every((d) => (WEEKDAY_CODES as readonly string[]).includes(d))) return false
+    const weekly = parts.FREQ === 'WEEKLY' && days.every((d) => (WEEKDAY_CODES as readonly string[]).includes(d))
+    const monthly = parts.FREQ === 'MONTHLY' && presetForByDay(parts.BYDAY, start) !== null
+    if (!weekly && !monthly) return false
   }
   return parts.UNTIL === undefined || untilDate(parts.UNTIL, 'utc') !== ''
 }
@@ -183,7 +203,7 @@ function editZone(tzid: string | undefined): string {
 }
 
 /** What the form holds when it opens. */
-interface EditorForm {
+export interface EditorForm {
   calendarId: string
   title: string
   notes: string
@@ -318,8 +338,10 @@ export function initialForm(
     if (!evt.rrule) return { ...base, ...NO_RECURRENCE }
 
     const parts = parseRruleParts(evt.rrule)
-    const simple = isSimpleRrule(evt.rrule, parts)
+    const simple = isSimpleRrule(evt.rrule, parts, startLocal)
     const presetByFreq: Record<string, string> = { DAILY: 'daily', WEEKLY: 'weekly', MONTHLY: 'monthly', YEARLY: 'yearly' }
+    // "The fourth Friday" and "the last Friday" are monthly repeats of their own.
+    const monthlyWeekday = parts.FREQ === 'MONTHLY' && parts.BYDAY ? presetForByDay(parts.BYDAY, startLocal) : null
     let end: Pick<EditorForm, 'recurrenceEnd' | 'recurrenceUntil' | 'storedUntil' | 'recurrenceCount'> = {
       recurrenceEnd: 'never',
       recurrenceUntil: '',
@@ -339,17 +361,17 @@ export function initialForm(
     return {
       ...base,
       ...NO_RECURRENCE,
-      recurrencePreset: (simple && presetByFreq[parts.FREQ]) || 'custom',
+      recurrencePreset: (simple && (monthlyWeekday ?? presetByFreq[parts.FREQ])) || 'custom',
       customRrule: evt.rrule,
       recurrenceInterval: parts.INTERVAL ? Math.max(1, parseInt(parts.INTERVAL, 10) || 1) : 1,
-      recurrenceByDay: parts.BYDAY ? parts.BYDAY.split(',') : [],
+      recurrenceByDay: parts.BYDAY && !monthlyWeekday ? parts.BYDAY.split(',') : [],
       ...end
     }
   }
 
   const start = data?.initialStart || DateTime.local().set({ hour: 9, minute: 0, second: 0 })
   const end = data?.initialEnd || newEventEnd(start, defaultEventMinutes)
-  return {
+  const blank: EditorForm = {
     calendarId: data?.initialCalendarId || defaultCalendarFor(calendars)?.id || '',
     title: '',
     notes: '',
@@ -363,6 +385,35 @@ export function initialForm(
     attendees: [],
     attendeesLoaded: true,
     reminders: null
+  }
+  return data?.template ? withTemplate(blank, data.template, calendars, Boolean(data.initialEnd)) : blank
+}
+
+/**
+ * `form` with what `template` fills in: its title, colour, place and
+ * reminders, its calendar while that can still take events, and its length
+ * from the form's start - at the template's time unless `keepClock` (the
+ * event was started on a slot, whose time stands). A template that saved no
+ * reminders leaves the new event's defaults.
+ */
+export function withTemplate(
+  form: EditorForm,
+  template: EventTemplate,
+  calendars: Calendar[],
+  keepClock: boolean
+): EditorForm {
+  const day = DateTime.fromISO(`${form.startDateStr}T${form.allDay ? '09:00' : form.startTimeStr}`)
+  const times = templateTimes(template, day, keepClock && !form.allDay)
+  const calendar = calendars.find((c) => c.id === template.calendarId && !c.isReadOnly)
+  return {
+    ...form,
+    title: template.title,
+    calendarId: calendar?.id ?? form.calendarId,
+    color: template.color ?? '',
+    location: template.location ?? form.location,
+    allDay: times.allDay,
+    ...dateAndTime(times.start, times.end),
+    reminders: template.reminders ?? form.reminders
   }
 }
 
@@ -416,6 +467,8 @@ const RECURRENCE_FREQ: Record<string, string> = {
   daily: 'DAILY',
   weekly: 'WEEKLY',
   monthly: 'MONTHLY',
+  'monthly-nth': 'MONTHLY',
+  'monthly-last': 'MONTHLY',
   yearly: 'YEARLY'
 }
 
@@ -470,6 +523,11 @@ export function repeatRule(
   if (controls.recurrencePreset === 'weekly' && controls.recurrenceByDay.length > 0) {
     parts.push(`BYDAY=${controls.recurrenceByDay.join(',')}`)
   }
+  // The weekday and its place in the month are the start's as it is now.
+  if (isMonthlyWeekdayPreset(controls.recurrencePreset)) {
+    const start = DateTime.fromISO(controls.startDateStr)
+    if (start.isValid) parts.push(`BYDAY=${monthlyByDay(controls.recurrencePreset, start)}`)
+  }
   if (controls.recurrenceEnd === 'onDate' && controls.recurrenceUntil) {
     if (keepsUntil) {
       parts.push(`UNTIL=${opened.storedUntil}`)
@@ -522,7 +580,9 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
   onDataChanged,
   onClose,
   onDraftChange,
-  onEmojiPicked
+  onEmojiPicked,
+  templates,
+  onSaveTemplate
 }) => {
   const { t, i18n } = useTranslation()
   const {
@@ -687,18 +747,29 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
     [calendars, t, stored, moveFrom]
   )
 
-  const recurrenceOptions = useMemo(
-    () => [
+  // "Monthly on the fourth Friday" and "... the last Friday", for the start's
+  // weekday, follow plain Monthly as in Google Calendar.
+  const repeatStart = useMemo(() => DateTime.fromISO(startDateStr).setLocale(i18n.language), [startDateStr, i18n.language])
+  const recurrenceOptions = useMemo(() => {
+    const weekdayName = repeatStart.isValid ? repeatStart.toFormat('cccc') : ''
+    const nth = repeatStart.isValid ? weekdayInMonth(repeatStart).nth : 1
+    return [
       { value: 'none', label: t('editor.repeatNone') },
       { value: 'daily', label: t('editor.repeatDaily') },
       { value: 'weekly', label: t('editor.repeatWeekly') },
       { value: 'monthly', label: t('editor.repeatMonthly') },
+      ...monthlyWeekdayChoices(repeatStart).map((choice) => ({
+        value: choice,
+        label:
+          choice === 'monthly-last'
+            ? t('editor.repeatMonthlyLast', { day: weekdayName })
+            : t('editor.repeatMonthlyNth', { day: weekdayName, nth: t(`editor.repeatOrdinal.${nth}`) })
+      })),
       { value: 'yearly', label: t('editor.repeatYearly') },
       { value: 'lunar-yearly', label: t('editor.repeatLunar') },
       { value: 'custom', label: t('editor.repeatCustom') }
-    ],
-    [t]
-  )
+    ]
+  }, [t, repeatStart])
 
   // While creating a brand-new event, mirror the form's current slot + color onto
   // the calendar behind the dialog - editing an existing occurrence already has its
@@ -861,6 +932,64 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
 
   const handleRemoveEmoji = (): void => changeTitle(withoutLeadingEmoji(title))
 
+  // Templates whose title starts the words typed (a new event only).
+  const templateMatches = useMemo(
+    () => (isEditing || !templates?.length ? [] : matchEventTemplates(templates, title)),
+    [isEditing, templates, title]
+  )
+
+  /** A template picked under the title: the form takes what it fills in, on
+   *  the day already chosen. What the title said about when is let go. */
+  const applyTemplate = (template: EventTemplate): void => {
+    const next = withTemplate(scheduleForm(), template, calendars || [], Boolean(data?.initialEnd))
+    setTitle(next.title)
+    setTitleEntry(null)
+    setCalendarId(next.calendarId)
+    setColor(next.color)
+    setLocation(next.location)
+    setAllDay(next.allDay)
+    setStartDateStr(next.startDateStr)
+    setStartTimeStr(next.startTimeStr)
+    setEndDateStr(next.endDateStr)
+    setEndTimeStr(next.endTimeStr)
+    if (template.reminders) changeReminders(template.reminders)
+    setIsDirty(true)
+  }
+
+  /** The parts of the form a template replaces, as they stand. */
+  const scheduleForm = (): EditorForm => ({
+    ...initial,
+    title,
+    calendarId,
+    color,
+    location,
+    allDay,
+    startDateStr,
+    startTimeStr,
+    endDateStr,
+    endTimeStr,
+    reminders
+  })
+
+  const [templateSaved, setTemplateSaved] = useState(false)
+  /** "Save as template": what the form holds now, the title without the date words read from it. */
+  const handleSaveTemplate = (): void => {
+    const name = (parsedTitle?.title ?? title).trim()
+    if (!name) {
+      toast.warning(t('editor.needTitle'))
+      return
+    }
+    const zone = allDay ? 'local' : editZone(tzid)
+    const start = DateTime.fromISO(`${startDateStr}T${allDay ? '00:00' : startTimeStr}`, { zone })
+    const end = DateTime.fromISO(`${endDateStr || startDateStr}T${allDay ? '00:00' : endTimeStr}`, { zone })
+    if (!start.isValid || !end.isValid) return
+    onSaveTemplate?.(
+      templateFromEvent({ title: name, allDay: allDay || isLunarYearly, start, end, calendarId, color, location, reminders: shownReminders })
+    )
+    setTemplateSaved(true)
+    setTimeout(() => setTemplateSaved(false), 2500)
+  }
+
   const handleStartDateChange = (newStart: string) => {
     setStartDateStr(newStart)
     setIsDirty(true)
@@ -973,6 +1102,9 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
   }
 
   const isLunarYearly = recurrencePreset === 'lunar-yearly'
+  // A weekday repeat follows the start: "the fourth Friday" moved to a fifth
+  // Friday shows, and saves, as "the last Friday".
+  const shownPreset = repeatPresetFor(recurrencePreset, repeatStart)
 
   const selectedCalendar = (calendars || []).find((c) => c.id === calendarId)
 
@@ -1033,7 +1165,7 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
     else if (allDay) parts.push(t('editor.allDay'))
     else parts.push(`${formatClockTimeStr(startTimeStr, timeFormat)}–${formatClockTimeStr(endTimeStr, timeFormat)}`)
     if (!isLunarYearly && recurrencePreset !== 'none' && recurrencePreset !== 'custom') {
-      parts.push(recurrenceOptions.find((o) => o.value === recurrencePreset)?.label ?? '')
+      parts.push(recurrenceOptions.find((o) => o.value === shownPreset)?.label ?? '')
     }
     return parts.filter(Boolean).join(' · ')
   })()
@@ -1295,6 +1427,8 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
                   autoFocus
                   enabled={!isEditing}
                   onSubmit={submitEvent}
+                  templates={templateMatches}
+                  onPickTemplate={applyTemplate}
                 />
               </div>
             </div>
@@ -1439,7 +1573,7 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
             {/* Repeat sits right under the dates it repeats, not at the foot of the form. */}
             <FormRow label={t('editor.repeat')} divider={recurrencePreset === 'none' || recurrencePreset === 'custom'}>
               <CustomSelect
-                value={recurrencePreset}
+                value={shownPreset}
                 onChange={(val) => {
                   editSchedule(setRecurrencePreset, val)
                   // A new giỗ gets a day's notice unless there is an all-day
@@ -1461,7 +1595,7 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
               />
             </FormRow>
 
-            {(['daily', 'weekly', 'monthly', 'yearly'] as string[]).includes(recurrencePreset) && (
+            {(['daily', 'weekly', 'monthly', 'monthly-nth', 'monthly-last', 'yearly'] as string[]).includes(shownPreset) && (
               <FormRow label="" divider alignTop>
                 <div className="w-full space-y-2.5 py-1.5">
                   <div className="flex items-center gap-2">
@@ -1478,8 +1612,10 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
                           daily: 'editor.repeatUnitDaily',
                           weekly: 'editor.repeatUnitWeekly',
                           monthly: 'editor.repeatUnitMonthly',
+                          'monthly-nth': 'editor.repeatUnitMonthly',
+                          'monthly-last': 'editor.repeatUnitMonthly',
                           yearly: 'editor.repeatUnitYearly'
-                        }[recurrencePreset] as string
+                        }[shownPreset] as string
                       )}
                     </span>
                   </div>
@@ -1747,6 +1883,17 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
 
         <div className="px-5 py-3 border-t border-hairline flex items-center justify-between shrink-0">
           <div className="flex items-center gap-1">
+            {onSaveTemplate && (
+              <button
+                type="button"
+                onClick={handleSaveTemplate}
+                className="gc-icon-btn"
+                title={t('templates.save')}
+                aria-label={t('templates.save')}
+              >
+                {templateSaved ? <Check className="h-3.5 w-3.5 text-accent" /> : <BookmarkPlus className="h-3.5 w-3.5" />}
+              </button>
+            )}
             {isEditing && (
               <>
                 <button

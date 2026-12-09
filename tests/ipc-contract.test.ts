@@ -52,6 +52,7 @@ describe('IPC Channels and Contracts', () => {
           timeFormat: '24h',
           theme: 'light',
           autoHideHeader: true,
+          weekSpan: 'week',
           dayStartHour: 7,
           hourBlockSize: 'medium',
           secondaryTimezone: '',
@@ -68,6 +69,8 @@ describe('IPC Channels and Contracts', () => {
           autoBackup: true,
           closeToTray: true,
           launchAtLogin: false,
+          eventTemplates: '',
+          calendarSets: '',
           favoriteEmojis: '',
           welcomeDone: true,
           lastSeenZone: 'Australia/Sydney'
