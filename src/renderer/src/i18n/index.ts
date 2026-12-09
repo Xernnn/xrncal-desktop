@@ -23,7 +23,12 @@ export const resources = {
         week: 'Week',
         month: 'Month',
         year: 'Year',
-        list: 'List'
+        list: 'List',
+        span: {
+          workweek: 'Work week',
+          days4: '4 days',
+          days3: '3 days'
+        }
       },
       nav: {
         today: 'Today',
@@ -261,6 +266,9 @@ export const resources = {
         repeatDaily: 'Daily',
         repeatWeekly: 'Weekly',
         repeatMonthly: 'Monthly',
+        repeatMonthlyNth: 'Monthly on the {{nth}} {{day}}',
+        repeatMonthlyLast: 'Monthly on the last {{day}}',
+        repeatOrdinal: { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth' },
         repeatYearly: 'Yearly',
         repeatLunar: 'Yearly (lunar / âm lịch)',
         repeatCustom: 'Custom (RRULE)',
@@ -477,6 +485,19 @@ export const resources = {
         refreshFailed: 'Could not refresh the calendar',
         unsubscribeFailed: 'Could not remove the calendar'
       },
+      templates: {
+        title: 'Templates',
+        save: 'Save as template',
+        saved: 'Saved as template: {{name}}',
+        remove: 'Remove {{name}}'
+      },
+      calendarSets: {
+        title: 'Sets',
+        save: 'Save shown calendars as a set',
+        name: 'Name',
+        update: 'Save shown calendars into {{name}}',
+        remove: 'Remove {{name}}'
+      },
       calendarList: {
         title: 'Calendars',
         thisComputer: 'On this computer',
@@ -521,6 +542,7 @@ export const resources = {
         monthView: 'Month view',
         yearView: 'Year view',
         listView: 'List view',
+        calendarSet: 'Show a calendar set',
         selectionGroup: 'Selecting an event',
         moveGroup: 'Moving the selected event',
         nextEvent: 'Next event',
@@ -702,7 +724,12 @@ export const resources = {
         week: 'Tuần',
         month: 'Tháng',
         year: 'Năm',
-        list: 'Danh sách'
+        list: 'Danh sách',
+        span: {
+          workweek: 'Tuần làm việc',
+          days4: '4 ngày',
+          days3: '3 ngày'
+        }
       },
       nav: {
         today: 'Hôm nay',
@@ -940,6 +967,9 @@ export const resources = {
         repeatDaily: 'Hàng ngày',
         repeatWeekly: 'Hàng tuần',
         repeatMonthly: 'Hàng tháng',
+        repeatMonthlyNth: 'Hàng tháng vào {{day}} thứ {{nth}}',
+        repeatMonthlyLast: 'Hàng tháng vào {{day}} cuối cùng',
+        repeatOrdinal: { 1: 'nhất', 2: 'hai', 3: 'ba', 4: 'tư' },
         repeatYearly: 'Hàng năm',
         repeatLunar: 'Hàng năm (âm lịch)',
         repeatCustom: 'Tùy chỉnh (RRULE)',
@@ -1156,6 +1186,19 @@ export const resources = {
         refreshFailed: 'Không làm mới được lịch',
         unsubscribeFailed: 'Không xoá được lịch'
       },
+      templates: {
+        title: 'Mẫu sự kiện',
+        save: 'Lưu làm mẫu',
+        saved: 'Đã lưu mẫu: {{name}}',
+        remove: 'Xoá {{name}}'
+      },
+      calendarSets: {
+        title: 'Bộ lịch',
+        save: 'Lưu các lịch đang hiện thành bộ',
+        name: 'Tên',
+        update: 'Lưu các lịch đang hiện vào {{name}}',
+        remove: 'Xoá {{name}}'
+      },
       calendarList: {
         title: 'Lịch',
         thisComputer: 'Trên máy này',
@@ -1200,6 +1243,7 @@ export const resources = {
         monthView: 'Xem theo Tháng',
         yearView: 'Xem theo Năm',
         listView: 'Xem Danh sách',
+        calendarSet: 'Hiện một bộ lịch',
         selectionGroup: 'Chọn sự kiện',
         moveGroup: 'Di chuyển sự kiện đang chọn',
         nextEvent: 'Sự kiện kế tiếp',

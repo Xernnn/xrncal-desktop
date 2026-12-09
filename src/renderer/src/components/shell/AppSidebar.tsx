@@ -3,6 +3,8 @@ import { DateTime } from 'luxon'
 import type { Calendar, CalendarAccount, ExpandedOccurrence } from '@shared/event-model'
 import MiniCalendar from '../MiniCalendar'
 import SidebarCalendars from './SidebarCalendars'
+import SidebarCalendarSets from './SidebarCalendarSets'
+import type { CalendarSet } from '@shared/calendar-sets'
 
 interface AppSidebarProps {
   collapsed: boolean
@@ -19,6 +21,11 @@ interface AppSidebarProps {
   onChangeCalendarColor: (cal: Calendar, hex: string) => void
   onOpenAccount: (accountId: string | null) => void
   onAddAccount: () => void
+  calendarSets: CalendarSet[]
+  activeCalendarSet: number
+  onApplyCalendarSet: (index: number) => void
+  onSaveCalendarSet: (name: string) => void
+  onRemoveCalendarSet: (index: number) => void
 }
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
@@ -35,7 +42,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onSetCalendarsVisibility,
   onChangeCalendarColor,
   onOpenAccount,
-  onAddAccount
+  onAddAccount,
+  calendarSets,
+  activeCalendarSet,
+  onApplyCalendarSet,
+  onSaveCalendarSet,
+  onRemoveCalendarSet
 }) => {
   if (collapsed) return null
 
@@ -49,6 +61,15 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         onPrevMonth={onPrevMonth}
         onNextMonth={onNextMonth}
       />
+      {calendars.length > 0 && (
+        <SidebarCalendarSets
+          sets={calendarSets}
+          activeIndex={activeCalendarSet}
+          onApply={onApplyCalendarSet}
+          onSave={onSaveCalendarSet}
+          onRemove={onRemoveCalendarSet}
+        />
+      )}
       <SidebarCalendars
         accounts={accounts}
         calendars={calendars}

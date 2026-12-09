@@ -57,6 +57,8 @@ export type KeyCommand =
   | { type: 'openSettings' }
   | { type: 'sync' }
   | { type: 'jumpToDate' }
+  /** Show the calendars of the nth calendar set (0 for Alt+1). */
+  | { type: 'calendarSet'; index: number }
 
 /** Input types a person types text into; a checkbox or a button is not one. */
 const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'email', 'url', 'tel', 'password', 'number'])
@@ -121,6 +123,11 @@ export function commandForKey(input: KeyInput, ctx: KeyContext): KeyCommand | nu
   if (input.ctrl && !input.shift && lower === 'g') return { type: 'jumpToDate' }
   // Anything else held with Ctrl/Cmd belongs to Electron (reload, zoom...).
   if (input.ctrl) return null
+
+  // Alt + a digit shows a calendar set; without Alt the digit picks a view.
+  if (input.alt && !input.shift && /^[1-9]$/.test(input.key)) {
+    return { type: 'calendarSet', index: Number(input.key) - 1 }
+  }
 
   // Shift/Alt + arrows act on the event under the cursor rather than on the
   // cursor itself: Shift moves it, Alt stretches its end. Alt + Left/Right

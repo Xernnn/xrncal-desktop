@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Calendar, CalendarDays, CalendarRange, Columns3, LayoutList, ChevronDown } from 'lucide-react'
+import { Briefcase, Calendar, CalendarDays, CalendarRange, Columns2, Columns3, Columns4, LayoutList, ChevronDown } from 'lucide-react'
 import type { CalendarViewType } from '@shared/visible-range'
+import type { WeekSpan } from '@shared/week-span'
 
 const VIEW_ICONS: Record<CalendarViewType, React.ReactNode> = {
   day: <Calendar className="h-4 w-4" />,
@@ -11,14 +12,45 @@ const VIEW_ICONS: Record<CalendarViewType, React.ReactNode> = {
   list: <LayoutList className="h-4 w-4" />
 }
 
-const VIEWS: CalendarViewType[] = ['day', 'week', 'month', 'year', 'list']
+const SPAN_ICONS: Record<WeekSpan, React.ReactNode> = {
+  week: VIEW_ICONS.week,
+  workweek: <Briefcase className="h-4 w-4" />,
+  days4: <Columns4 className="h-4 w-4" />,
+  days3: <Columns2 className="h-4 w-4" />
+}
+
+/** One row of the menu: a view, and for Week which days it draws. */
+interface ViewChoice {
+  view: CalendarViewType
+  span?: WeekSpan
+}
+
+const CHOICES: ViewChoice[] = [
+  { view: 'day' },
+  { view: 'week', span: 'week' },
+  { view: 'week', span: 'workweek' },
+  { view: 'week', span: 'days4' },
+  { view: 'week', span: 'days3' },
+  { view: 'month' },
+  { view: 'year' },
+  { view: 'list' }
+]
 
 interface ViewSwitcherProps {
   currentView: CalendarViewType
-  onChange: (view: CalendarViewType) => void
+  /** The days Week view draws, shown on the button while Week is open. */
+  weekSpan?: WeekSpan
+  /** A Week row hands over its span as well. */
+  onChange: (view: CalendarViewType, span?: WeekSpan) => void
 }
 
-export const ViewSwitcher: React.FC<ViewSwitcherProps> = ({ currentView, onChange }) => {
+const choiceLabel = (t: (key: string) => string, choice: ViewChoice): string =>
+  choice.span && choice.span !== 'week' ? t(`views.span.${choice.span}`) : t(`views.${choice.view}`)
+
+const choiceIcon = (choice: ViewChoice): React.ReactNode =>
+  choice.span ? SPAN_ICONS[choice.span] : VIEW_ICONS[choice.view]
+
+export const ViewSwitcher: React.FC<ViewSwitcherProps> = ({ currentView, weekSpan = 'week', onChange }) => {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -33,6 +65,9 @@ export const ViewSwitcher: React.FC<ViewSwitcherProps> = ({ currentView, onChang
     return () => document.removeEventListener('mousedown', onDocClick)
   }, [])
 
+  const current: ViewChoice = currentView === 'week' ? { view: 'week', span: weekSpan } : { view: currentView }
+  const isCurrent = (choice: ViewChoice): boolean => choice.view === current.view && choice.span === current.span
+
   return (
     <div ref={rootRef} className="relative">
       <button
@@ -42,26 +77,26 @@ export const ViewSwitcher: React.FC<ViewSwitcherProps> = ({ currentView, onChang
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        {VIEW_ICONS[currentView]}
-        <span>{t(`views.${currentView}`)}</span>
+        {choiceIcon(current)}
+        <span>{choiceLabel(t, current)}</span>
         <ChevronDown className={`h-3.5 w-3.5 text-muted transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div className="gc-menu right-0 mt-1" role="listbox">
-          {VIEWS.map((view) => (
+          {CHOICES.map((choice) => (
             <button
-              key={view}
+              key={`${choice.view}-${choice.span ?? ''}`}
               type="button"
               role="option"
-              aria-selected={view === currentView}
+              aria-selected={isCurrent(choice)}
               onClick={() => {
-                onChange(view)
+                onChange(choice.view, choice.span)
                 setOpen(false)
               }}
-              className={`gc-menu-item ${view === currentView ? 'bg-hover font-medium' : ''}`}
+              className={`gc-menu-item ${isCurrent(choice) ? 'bg-hover font-medium' : ''}`}
             >
-              {VIEW_ICONS[view]}
-              <span>{t(`views.${view}`)}</span>
+              {choiceIcon(choice)}
+              <span>{choiceLabel(t, choice)}</span>
             </button>
           ))}
         </div>

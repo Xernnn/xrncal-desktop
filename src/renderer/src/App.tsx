@@ -12,8 +12,23 @@ import {
   type CursorSelection
 } from '@shared/keyboard-nav'
 import { stepAnchor, weekTitle, type CalendarViewType } from '@shared/visible-range'
-import { startOfWeek } from '@shared/week-start'
+import { asWeekSpan, weekSpanDays, type WeekSpan } from '@shared/week-span'
 import { recordEmojiUse } from '@shared/title-emoji'
+import {
+  activeCalendarSet,
+  calendarSetChanges,
+  parseCalendarSets,
+  removeCalendarSet,
+  saveCalendarSet,
+  serializeCalendarSets
+} from '@shared/calendar-sets'
+import {
+  parseEventTemplates,
+  removeEventTemplate,
+  saveEventTemplate,
+  serializeEventTemplates,
+  type EventTemplate
+} from '@shared/event-templates'
 import { useVisibleRange } from './hooks/use-visible-range'
 import { useTheme } from './hooks/use-theme'
 import { useQueryRange } from './hooks/use-query-range'
@@ -84,6 +99,7 @@ const CalendarApp: React.FC = () => {
   const { themeConfig, isDark } = useTheme()
   const displayPreferences = useMemo(() => displayPreferencesOf(settings), [settings])
   const { firstDayOfWeek, dragSnapMinutes, defaultEventMinutes } = displayPreferences
+  const weekSpan = asWeekSpan(settings.weekSpan)
 
   const [currentView, setCurrentView] = useState<CalendarViewType>('week')
   const [anchorDate, setAnchorDate] = useState<DateTime>(() => DateTime.local())
@@ -122,7 +138,7 @@ const CalendarApp: React.FC = () => {
   }, [])
   const closeEditor = useCallback(() => setIsEditorOpen(false), [])
 
-  const visibleRange = useVisibleRange(anchorDate, currentView, i18n.language, firstDayOfWeek)
+  const visibleRange = useVisibleRange(anchorDate, currentView, i18n.language, firstDayOfWeek, weekSpan)
   const { queryRange, extendList } = useQueryRange(anchorDate, currentView, visibleRange)
   // Held back until the settings are in: the week start decides the range.
   const data = useCalendarData(queryRange, ready)
@@ -237,12 +253,43 @@ const CalendarApp: React.FC = () => {
   )
 
   const page = useCallback(
-    (direction: 1 | -1) => setAnchorDate((d) => stepAnchor(d, currentView, direction)),
-    [currentView]
+    (direction: 1 | -1) => setAnchorDate((d) => stepAnchor(d, currentView, direction, weekSpan)),
+    [currentView, weekSpan]
   )
   const handlePrev = useCallback(() => page(-1), [page])
   const handleNext = useCallback(() => page(1), [page])
   const handleToday = useCallback(() => setAnchorDate(DateTime.local()), [])
+
+  /** A view picked in the view menu; a Week row also says which days it draws. */
+  const changeView = (view: CalendarViewType, span?: WeekSpan): void => {
+    setCurrentView(view)
+    if (span && span !== weekSpan) void setSetting('weekSpan', span)
+  }
+
+  // Named sets of shown calendars (calendar-sets.ts), kept in the settings.
+  const calendarSets = useMemo(() => parseCalendarSets(settings.calendarSets), [settings.calendarSets])
+  const shownSet = activeCalendarSet(calendarSets, calendars)
+  const applyCalendarSet = (index: number, announce = false): void => {
+    const set = calendarSets[index]
+    if (!set) return
+    void data.setCalendarsVisibility(calendarSetChanges(set, calendars))
+    // From the keyboard the sidebar may be hidden: say which set it was.
+    if (announce) toast(set.name, { id: 'calendar-set', duration: 1500 })
+  }
+  const changeCalendarSets = (next: typeof calendarSets): void =>
+    void setSetting('calendarSets', serializeCalendarSets(next))
+
+  // Event templates (event-templates.ts), kept in the settings.
+  const eventTemplates = useMemo(() => parseEventTemplates(settings.eventTemplates), [settings.eventTemplates])
+  const saveTemplate = useCallback(
+    (template: EventTemplate) => {
+      void setSetting('eventTemplates', serializeEventTemplates(saveEventTemplate(eventTemplates, template))).then(
+        (saved) => saved && toast.success(t('templates.saved', { name: template.title }))
+      )
+    },
+    [eventTemplates, setSetting, t]
+  )
+  const calendarColors = useMemo(() => Object.fromEntries(calendars.map((c) => [c.id, c.color])), [calendars])
 
   const contextMenu = useCalendarContextMenu({
     occurrences,
@@ -438,6 +485,9 @@ const CalendarApp: React.FC = () => {
       case 'jumpToDate':
         setIsJumpOpen(true)
         break
+      case 'calendarSet':
+        applyCalendarSet(command.index, true)
+        break
     }
   }
 
@@ -456,24 +506,35 @@ const CalendarApp: React.FC = () => {
   // Day view heads its column with the full date, so the bar would only repeat
   // it. Week view's columns carry day numbers but not the month, which is what
   // the bar says there.
+  const weekDays = weekSpanDays(anchorDate, firstDayOfWeek, weekSpan)
   const appHeader = (
     <AppHeader
       title={
         currentView === 'day'
           ? ''
           : currentView === 'week'
-            ? weekTitle(startOfWeek(anchorDate, firstDayOfWeek), i18n.language)
+            ? weekTitle(weekDays[0], i18n.language, weekDays[weekDays.length - 1])
             : visibleRange.label
       }
       currentView={currentView}
+      weekSpan={weekSpan}
       showSidebarToggle={settings.showMiniCalendar}
       onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
       onPrev={handlePrev}
       onNext={handleNext}
       onNewEvent={() => openEditorForDate(anchorDate)}
-      onChangeView={setCurrentView}
+      onChangeView={changeView}
       onSearch={() => setIsSearchPaletteOpen(true)}
       onJumpToDate={() => setIsJumpOpen(true)}
+      templates={eventTemplates}
+      calendarColors={calendarColors}
+      onNewFromTemplate={(index) => {
+        const template = eventTemplates[index]
+        if (template) openEditor({ initialStart: anchorDate.set({ hour: 9, minute: 0, second: 0, millisecond: 0 }), template })
+      }}
+      onRemoveTemplate={(index) =>
+        void setSetting('eventTemplates', serializeEventTemplates(removeEventTemplate(eventTemplates, index)))
+      }
       onOpenMenu={() => {
         setSettingsSection(null)
         setIsSettingsOpen(true)
@@ -564,6 +625,11 @@ const CalendarApp: React.FC = () => {
               )
             }
             onAddAccount={() => setAccountsDialog([{ name: 'list' }, { name: 'add' }])}
+            calendarSets={calendarSets}
+            activeCalendarSet={shownSet}
+            onApplyCalendarSet={(index) => applyCalendarSet(index)}
+            onSaveCalendarSet={(name) => changeCalendarSets(saveCalendarSet(calendarSets, name, calendars))}
+            onRemoveCalendarSet={(index) => changeCalendarSets(removeCalendarSet(calendarSets, index))}
           />
         )}
 
@@ -595,6 +661,7 @@ const CalendarApp: React.FC = () => {
               occurrences={occurrences}
               showLunar={settings.showLunar}
               showWeekNumbers={settings.showWeekNumbers}
+              weekSpan={weekSpan}
               previewSlot={draftPreview}
               onSelectSlot={(start, end, meta) => openEditorForSlot(start, end, meta?.allDay, meta?.clientX)}
               onSelectOccurrence={handleSelectOccurrence}
@@ -725,6 +792,8 @@ const CalendarApp: React.FC = () => {
           onEmojiPicked={(emoji) =>
             void setSetting('favoriteEmojis', recordEmojiUse(settings.favoriteEmojis, emoji), { quiet: true })
           }
+          templates={eventTemplates}
+          onSaveTemplate={saveTemplate}
         />
       )}
 
