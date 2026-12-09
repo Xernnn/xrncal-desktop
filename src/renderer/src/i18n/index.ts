@@ -166,6 +166,9 @@ export const resources = {
         snooze: 'Snooze',
         snoozeMinutes: '{{count}} min',
         snoozeHour: '1 hour',
+        snoozeFor: 'Snooze {{length}}',
+        snoozeOther: 'Snooze for…',
+        settingsSnooze: 'Snooze',
         dismiss: 'Dismiss',
         dismissAll: 'Dismiss all',
         more_one: '{{count}} more reminder',
@@ -510,6 +513,7 @@ export const resources = {
         viewsGroup: 'Views',
         actionsGroup: 'Actions',
         goToday: 'Go to Today',
+        goToDate: 'Go to date',
         prevPeriod: 'Previous period',
         nextPeriod: 'Next period',
         dayView: 'Day view',
@@ -591,6 +595,9 @@ export const resources = {
         connectTitle: 'Add your calendars',
         next: 'Next',
         notNow: 'Not now'
+      },
+      jump: {
+        title: 'Go to date'
       },
       search: {
         placeholder: 'Search (Ctrl+K)',
@@ -838,6 +845,9 @@ export const resources = {
         snooze: 'Báo lại',
         snoozeMinutes: '{{count}} phút',
         snoozeHour: '1 giờ',
+        snoozeFor: 'Báo lại sau {{length}}',
+        snoozeOther: 'Báo lại sau…',
+        settingsSnooze: 'Báo lại',
         dismiss: 'Bỏ qua',
         dismissAll: 'Bỏ qua tất cả',
         more_one: 'Còn {{count}} nhắc nhở',
@@ -1182,6 +1192,7 @@ export const resources = {
         viewsGroup: 'Chuyển đổi giao diện',
         actionsGroup: 'Các thao tác',
         goToday: 'Về Hôm nay',
+        goToDate: 'Đến ngày',
         prevPeriod: 'Thời gian trước đó',
         nextPeriod: 'Thời gian kế tiếp',
         dayView: 'Xem theo Ngày',
@@ -1263,6 +1274,9 @@ export const resources = {
         connectTitle: 'Thêm lịch của bạn',
         next: 'Tiếp',
         notNow: 'Để sau'
+      },
+      jump: {
+        title: 'Đến ngày'
       },
       search: {
         placeholder: 'Tìm kiếm (Ctrl+K)',

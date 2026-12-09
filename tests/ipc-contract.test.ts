@@ -63,6 +63,7 @@ describe('IPC Channels and Contracts', () => {
           suggestionShowCalendarName: true,
           defaultReminderMinutes: 10,
           defaultAllDayReminderMinutes: null,
+          snoozeMinutes: 10,
           checkForUpdates: true,
           autoBackup: true,
           closeToTray: true,

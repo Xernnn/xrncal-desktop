@@ -26,6 +26,7 @@ import { NumberInput, CustomSelect, DatePicker, toast } from './ui'
 import { SNAP_STEP_OPTIONS } from '../dnd/resize-math'
 import { EVENT_LENGTH_OPTIONS, newEventMinutes } from '@shared/event-length'
 import { ALL_DAY_REMINDER_PRESETS, TIMED_REMINDER_PRESETS } from '@shared/reminders'
+import { SNOOZE_OPTIONS, snoozeMinutesOf } from '@shared/snooze'
 import { reminderLabel } from '../lib/reminder-labels'
 import { TIME_ZONE_NAMES, parseZoneList, serializeZoneList, zoneLabel, zoneOptions } from '../lib/time-zones'
 import { WEEK_START_CHOICES } from '@shared/week-start'
@@ -401,6 +402,24 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = (props) => {
                         }))
                       ]}
                     />
+                  </div>
+                  {/* The phone's lengths, and its default. Full width: five
+                      lengths do not fit beside a label. */}
+                  <div className="border-b border-hairline py-3">
+                    <div className="mb-2 text-sm text-primary">{t('reminders.settingsSnooze')}</div>
+                    <div className="flex flex-wrap gap-1">
+                      {SNOOZE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          aria-pressed={snoozeMinutesOf(settings.snoozeMinutes) === opt}
+                          className={snoozeMinutesOf(settings.snoozeMinutes) === opt ? 'gc-btn-primary' : 'gc-btn'}
+                          onClick={() => void setSetting('snoozeMinutes', opt)}
+                        >
+                          {opt === 60 ? t('reminders.snoozeHour') : t('reminders.snoozeMinutes', { count: opt })}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   {/* The zones the event editor lists first, so picking one there
                       is not a hunt through the whole list. */}
