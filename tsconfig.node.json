@@ -80,6 +80,7 @@
     "tests/snooze-setting.test.ts",
     "tests/week-span.test.ts",
     "tests/monthly-weekday.test.ts",
-    "tests/calendar-sets.test.ts"
+    "tests/calendar-sets.test.ts",
+    "tests/event-templates.test.ts"
   ]
 }

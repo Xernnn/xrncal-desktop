@@ -79,6 +79,9 @@ export interface AppSettings {
   /** Start xrncal, in the tray, when the user signs in to the computer - the
    *  only way reminders ring after a restart. Installed builds only. */
   launchAtLogin: boolean
+  /** Events saved as templates, as JSON (event-templates.ts): the Create
+   *  menu and a new event's title offer them. '' for none. Not a control. */
+  eventTemplates: string
   /** Named sets of shown calendars, as JSON (calendar-sets.ts): switched from
    *  the sidebar or with Alt+1..9. '' for none. Not a control. */
   calendarSets: string
@@ -138,6 +141,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   autoBackup: true,
   closeToTray: true,
   launchAtLogin: false,
+  eventTemplates: '',
   calendarSets: '',
   favoriteEmojis: '',
   welcomeDone: false,
