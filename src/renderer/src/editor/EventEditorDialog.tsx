@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DateTime, IANAZone } from 'luxon'
-import { Trash2, X, Share2, Link as LinkIcon, Users, Check, Sparkles } from 'lucide-react'
+import { Trash2, X, Share2, Link as LinkIcon, Users, Check, Sparkles, BookmarkPlus } from 'lucide-react'
 import type {
   Calendar,
   CalendarAccount,
@@ -61,6 +61,7 @@ import {
   repeatPresetFor,
   weekdayInMonth
 } from '@shared/monthly-weekday'
+import { matchEventTemplates, templateFromEvent, templateTimes, type EventTemplate } from '@shared/event-templates'
 
 export interface EventEditorInitialData {
   occurrence?: ExpandedOccurrence
@@ -72,6 +73,9 @@ export interface EventEditorInitialData {
   initialAllDay?: boolean
   /** Viewport X of the slot or event it was opened from — the panel opens on the opposite side (the right without one). */
   initialClientX?: number
+  /** A new event started from a template (the Create menu): its title,
+   *  calendar, colour, place, reminders and length, on initialStart's day. */
+  template?: EventTemplate
 }
 
 /** Live snapshot of a not-yet-saved new event, so the calendar behind the dialog can
@@ -127,6 +131,10 @@ interface EventEditorDialogProps {
   /** An emoji was picked for the title: counted towards the picker's
    *  "frequently used" row, whether or not the event is then saved. */
   onEmojiPicked?: (emoji: string) => void
+  /** The saved templates, offered as a new event's title is typed. */
+  templates?: EventTemplate[]
+  /** "Save as template": the form as it stands, kept as a template. */
+  onSaveTemplate?: (template: EventTemplate) => void
 }
 
 const LUNAR_MONTHS = [
@@ -195,7 +203,7 @@ function editZone(tzid: string | undefined): string {
 }
 
 /** What the form holds when it opens. */
-interface EditorForm {
+export interface EditorForm {
   calendarId: string
   title: string
   notes: string
@@ -363,7 +371,7 @@ export function initialForm(
 
   const start = data?.initialStart || DateTime.local().set({ hour: 9, minute: 0, second: 0 })
   const end = data?.initialEnd || newEventEnd(start, defaultEventMinutes)
-  return {
+  const blank: EditorForm = {
     calendarId: data?.initialCalendarId || defaultCalendarFor(calendars)?.id || '',
     title: '',
     notes: '',
@@ -377,6 +385,35 @@ export function initialForm(
     attendees: [],
     attendeesLoaded: true,
     reminders: null
+  }
+  return data?.template ? withTemplate(blank, data.template, calendars, Boolean(data.initialEnd)) : blank
+}
+
+/**
+ * `form` with what `template` fills in: its title, colour, place and
+ * reminders, its calendar while that can still take events, and its length
+ * from the form's start - at the template's time unless `keepClock` (the
+ * event was started on a slot, whose time stands). A template that saved no
+ * reminders leaves the new event's defaults.
+ */
+export function withTemplate(
+  form: EditorForm,
+  template: EventTemplate,
+  calendars: Calendar[],
+  keepClock: boolean
+): EditorForm {
+  const day = DateTime.fromISO(`${form.startDateStr}T${form.allDay ? '09:00' : form.startTimeStr}`)
+  const times = templateTimes(template, day, keepClock && !form.allDay)
+  const calendar = calendars.find((c) => c.id === template.calendarId && !c.isReadOnly)
+  return {
+    ...form,
+    title: template.title,
+    calendarId: calendar?.id ?? form.calendarId,
+    color: template.color ?? '',
+    location: template.location ?? form.location,
+    allDay: times.allDay,
+    ...dateAndTime(times.start, times.end),
+    reminders: template.reminders ?? form.reminders
   }
 }
 
@@ -543,7 +580,9 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
   onDataChanged,
   onClose,
   onDraftChange,
-  onEmojiPicked
+  onEmojiPicked,
+  templates,
+  onSaveTemplate
 }) => {
   const { t, i18n } = useTranslation()
   const {
@@ -892,6 +931,64 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
   }
 
   const handleRemoveEmoji = (): void => changeTitle(withoutLeadingEmoji(title))
+
+  // Templates whose title starts the words typed (a new event only).
+  const templateMatches = useMemo(
+    () => (isEditing || !templates?.length ? [] : matchEventTemplates(templates, title)),
+    [isEditing, templates, title]
+  )
+
+  /** A template picked under the title: the form takes what it fills in, on
+   *  the day already chosen. What the title said about when is let go. */
+  const applyTemplate = (template: EventTemplate): void => {
+    const next = withTemplate(scheduleForm(), template, calendars || [], Boolean(data?.initialEnd))
+    setTitle(next.title)
+    setTitleEntry(null)
+    setCalendarId(next.calendarId)
+    setColor(next.color)
+    setLocation(next.location)
+    setAllDay(next.allDay)
+    setStartDateStr(next.startDateStr)
+    setStartTimeStr(next.startTimeStr)
+    setEndDateStr(next.endDateStr)
+    setEndTimeStr(next.endTimeStr)
+    if (template.reminders) changeReminders(template.reminders)
+    setIsDirty(true)
+  }
+
+  /** The parts of the form a template replaces, as they stand. */
+  const scheduleForm = (): EditorForm => ({
+    ...initial,
+    title,
+    calendarId,
+    color,
+    location,
+    allDay,
+    startDateStr,
+    startTimeStr,
+    endDateStr,
+    endTimeStr,
+    reminders
+  })
+
+  const [templateSaved, setTemplateSaved] = useState(false)
+  /** "Save as template": what the form holds now, the title without the date words read from it. */
+  const handleSaveTemplate = (): void => {
+    const name = (parsedTitle?.title ?? title).trim()
+    if (!name) {
+      toast.warning(t('editor.needTitle'))
+      return
+    }
+    const zone = allDay ? 'local' : editZone(tzid)
+    const start = DateTime.fromISO(`${startDateStr}T${allDay ? '00:00' : startTimeStr}`, { zone })
+    const end = DateTime.fromISO(`${endDateStr || startDateStr}T${allDay ? '00:00' : endTimeStr}`, { zone })
+    if (!start.isValid || !end.isValid) return
+    onSaveTemplate?.(
+      templateFromEvent({ title: name, allDay: allDay || isLunarYearly, start, end, calendarId, color, location, reminders: shownReminders })
+    )
+    setTemplateSaved(true)
+    setTimeout(() => setTemplateSaved(false), 2500)
+  }
 
   const handleStartDateChange = (newStart: string) => {
     setStartDateStr(newStart)
@@ -1330,6 +1427,8 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
                   autoFocus
                   enabled={!isEditing}
                   onSubmit={submitEvent}
+                  templates={templateMatches}
+                  onPickTemplate={applyTemplate}
                 />
               </div>
             </div>
@@ -1784,6 +1883,17 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
 
         <div className="px-5 py-3 border-t border-hairline flex items-center justify-between shrink-0">
           <div className="flex items-center gap-1">
+            {onSaveTemplate && (
+              <button
+                type="button"
+                onClick={handleSaveTemplate}
+                className="gc-icon-btn"
+                title={t('templates.save')}
+                aria-label={t('templates.save')}
+              >
+                {templateSaved ? <Check className="h-3.5 w-3.5 text-accent" /> : <BookmarkPlus className="h-3.5 w-3.5" />}
+              </button>
+            )}
             {isEditing && (
               <>
                 <button

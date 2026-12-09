@@ -485,6 +485,12 @@ export const resources = {
         refreshFailed: 'Could not refresh the calendar',
         unsubscribeFailed: 'Could not remove the calendar'
       },
+      templates: {
+        title: 'Templates',
+        save: 'Save as template',
+        saved: 'Saved as template: {{name}}',
+        remove: 'Remove {{name}}'
+      },
       calendarSets: {
         title: 'Sets',
         save: 'Save shown calendars as a set',
@@ -1179,6 +1185,12 @@ export const resources = {
         failed: 'Không đăng ký được',
         refreshFailed: 'Không làm mới được lịch',
         unsubscribeFailed: 'Không xoá được lịch'
+      },
+      templates: {
+        title: 'Mẫu sự kiện',
+        save: 'Lưu làm mẫu',
+        saved: 'Đã lưu mẫu: {{name}}',
+        remove: 'Xoá {{name}}'
       },
       calendarSets: {
         title: 'Bộ lịch',

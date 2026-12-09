@@ -1,6 +1,7 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, ChevronRight, Menu, Plus, Search, Settings } from 'lucide-react'
+import { BookmarkCheck, ChevronDown, ChevronLeft, ChevronRight, Menu, Plus, Search, Settings, X } from 'lucide-react'
+import type { EventTemplate } from '@shared/event-templates'
 import type { CalendarViewType } from '@shared/visible-range'
 import type { WeekSpan } from '@shared/week-span'
 import ViewSwitcher from './ViewSwitcher'
@@ -24,6 +25,12 @@ interface AppHeaderProps {
   /** The period's name was clicked: go to a date. */
   onJumpToDate: () => void
   conflictCount?: number
+  /** Saved event templates: the arrow beside Create lists them. */
+  templates?: EventTemplate[]
+  /** Calendar colours, for a template that has none of its own. */
+  calendarColors?: Record<string, string>
+  onNewFromTemplate?: (index: number) => void
+  onRemoveTemplate?: (index: number) => void
 }
 
 /**
@@ -44,7 +51,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onChangeView,
   onSearch,
   onJumpToDate,
-  conflictCount
+  conflictCount,
+  templates = [],
+  calendarColors = {},
+  onNewFromTemplate,
+  onRemoveTemplate
 }) => {
   const { t } = useTranslation()
 
@@ -95,15 +106,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       )}
 
       <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          className="gc-btn-primary mr-1"
-          onClick={onNewEvent}
-          title={`${t('actions.newEvent')} (N)`}
-        >
-          <Plus className="h-4 w-4" />
-          <span>{t('actions.newEvent')}</span>
-        </button>
+        <CreateButton
+          onNewEvent={onNewEvent}
+          templates={templates}
+          calendarColors={calendarColors}
+          onNewFromTemplate={onNewFromTemplate}
+          onRemoveTemplate={onRemoveTemplate}
+        />
         <button
           type="button"
           className="gc-icon-btn"
@@ -129,6 +138,106 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </button>
       </div>
     </header>
+  )
+}
+
+/**
+ * Create, and once a template is saved an arrow beside it listing them: a
+ * click starts a new event from one, × removes it.
+ */
+const CreateButton: React.FC<{
+  onNewEvent: () => void
+  templates: EventTemplate[]
+  calendarColors: Record<string, string>
+  onNewFromTemplate?: (index: number) => void
+  onRemoveTemplate?: (index: number) => void
+}> = ({ onNewEvent, templates, calendarColors, onNewFromTemplate, onRemoveTemplate }) => {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const hasTemplates = templates.length > 0 && Boolean(onNewFromTemplate)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent): void => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [open])
+
+  return (
+    <div ref={rootRef} className="relative mr-1 flex items-stretch">
+      <button
+        type="button"
+        className={`gc-btn-primary ${hasTemplates ? 'rounded-r-none' : ''}`}
+        onClick={onNewEvent}
+        title={`${t('actions.newEvent')} (N)`}
+      >
+        <Plus className="h-4 w-4" />
+        <span>{t('actions.newEvent')}</span>
+      </button>
+      {hasTemplates && (
+        <button
+          type="button"
+          className="gc-btn-primary rounded-l-none border-l border-white/25 px-1.5"
+          onClick={() => setOpen((v) => !v)}
+          title={t('templates.title')}
+          aria-label={t('templates.title')}
+          aria-haspopup="menu"
+          aria-expanded={open}
+        >
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
+        </button>
+      )}
+      {open && hasTemplates && (
+        <div className="gc-menu top-full right-0 mt-1 max-h-[60vh] w-64 overflow-y-auto" role="menu" aria-label={t('templates.title')}>
+          {templates.map((template, index) => (
+            <div key={`${index}-${template.title}`} className="group flex items-center">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  onNewFromTemplate?.(index)
+                }}
+                className="gc-menu-item min-w-0 flex-1"
+              >
+                <BookmarkCheck
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: template.color || (template.calendarId && calendarColors[template.calendarId]) || undefined }}
+                />
+                <span className="min-w-0 flex-1 truncate">{template.title}</span>
+                {!template.allDay && template.startTime && (
+                  <span className="shrink-0 text-[11px] text-muted tabular-nums">{template.startTime}</span>
+                )}
+              </button>
+              {onRemoveTemplate && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveTemplate(index)}
+                  className="gc-icon-btn mr-1 h-6 w-6 shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100"
+                  title={t('templates.remove', { name: template.title })}
+                  aria-label={t('templates.remove', { name: template.title })}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

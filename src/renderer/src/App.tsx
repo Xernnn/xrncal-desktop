@@ -22,6 +22,13 @@ import {
   saveCalendarSet,
   serializeCalendarSets
 } from '@shared/calendar-sets'
+import {
+  parseEventTemplates,
+  removeEventTemplate,
+  saveEventTemplate,
+  serializeEventTemplates,
+  type EventTemplate
+} from '@shared/event-templates'
 import { useVisibleRange } from './hooks/use-visible-range'
 import { useTheme } from './hooks/use-theme'
 import { useQueryRange } from './hooks/use-query-range'
@@ -272,6 +279,18 @@ const CalendarApp: React.FC = () => {
   const changeCalendarSets = (next: typeof calendarSets): void =>
     void setSetting('calendarSets', serializeCalendarSets(next))
 
+  // Event templates (event-templates.ts), kept in the settings.
+  const eventTemplates = useMemo(() => parseEventTemplates(settings.eventTemplates), [settings.eventTemplates])
+  const saveTemplate = useCallback(
+    (template: EventTemplate) => {
+      void setSetting('eventTemplates', serializeEventTemplates(saveEventTemplate(eventTemplates, template))).then(
+        (saved) => saved && toast.success(t('templates.saved', { name: template.title }))
+      )
+    },
+    [eventTemplates, setSetting, t]
+  )
+  const calendarColors = useMemo(() => Object.fromEntries(calendars.map((c) => [c.id, c.color])), [calendars])
+
   const contextMenu = useCalendarContextMenu({
     occurrences,
     calendars,
@@ -507,6 +526,15 @@ const CalendarApp: React.FC = () => {
       onChangeView={changeView}
       onSearch={() => setIsSearchPaletteOpen(true)}
       onJumpToDate={() => setIsJumpOpen(true)}
+      templates={eventTemplates}
+      calendarColors={calendarColors}
+      onNewFromTemplate={(index) => {
+        const template = eventTemplates[index]
+        if (template) openEditor({ initialStart: anchorDate.set({ hour: 9, minute: 0, second: 0, millisecond: 0 }), template })
+      }}
+      onRemoveTemplate={(index) =>
+        void setSetting('eventTemplates', serializeEventTemplates(removeEventTemplate(eventTemplates, index)))
+      }
       onOpenMenu={() => {
         setSettingsSection(null)
         setIsSettingsOpen(true)
@@ -764,6 +792,8 @@ const CalendarApp: React.FC = () => {
           onEmojiPicked={(emoji) =>
             void setSetting('favoriteEmojis', recordEmojiUse(settings.favoriteEmojis, emoji), { quiet: true })
           }
+          templates={eventTemplates}
+          onSaveTemplate={saveTemplate}
         />
       )}
 

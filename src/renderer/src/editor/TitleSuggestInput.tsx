@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Calendar } from '@shared/event-model'
+import { useTranslation } from 'react-i18next'
+import { BookmarkCheck } from 'lucide-react'
 import type { TitleSuggestion } from '@shared/title-suggestions'
+import type { EventTemplate } from '@shared/event-templates'
 import { hasTitleText } from '@shared/title-emoji'
 import { useDisplayPreferences } from '../context/DisplayPreferencesContext'
 
@@ -20,7 +23,16 @@ interface TitleSuggestInputProps {
   /** Enter with no suggestion highlighted: save the event. Type a title, press
    *  Enter, done - the whole point of starting in this field. */
   onSubmit?: () => void
+  /** Saved templates the typed title finds; listed above the suggestions. */
+  templates?: EventTemplate[]
+  /** A template was picked: the caller fills the form from it. */
+  onPickTemplate?: (template: EventTemplate) => void
 }
+
+/** A row of the list: a saved template, or a title used before. */
+type Row = { kind: 'template'; template: EventTemplate } | { kind: 'title'; suggestion: TitleSuggestion }
+
+const NO_TEMPLATES: EventTemplate[] = []
 
 const DEBOUNCE_MS = 140
 const MAX_SUGGESTIONS = 5
@@ -55,8 +67,11 @@ export const TitleSuggestInput: React.FC<TitleSuggestInputProps> = ({
   placeholder,
   autoFocus,
   enabled,
-  onSubmit
+  onSubmit,
+  templates = NO_TEMPLATES,
+  onPickTemplate
 }) => {
+  const { t } = useTranslation()
   const { suggestionShowCalendarName } = useDisplayPreferences()
   const [suggestions, setSuggestions] = useState<TitleSuggestion[]>([])
   const [isOpen, setIsOpen] = useState(false)
@@ -101,9 +116,19 @@ export const TitleSuggestInput: React.FC<TitleSuggestInputProps> = ({
     }
   }, [value, targetStartUtc, targetAllDay, searching])
 
+  // Templates first: picking one fills in more than a title does.
+  const rows = useMemo<Row[]>(
+    () => [
+      ...(enabled && hasQuery ? templates.map((template): Row => ({ kind: 'template', template })) : []),
+      ...(searching ? suggestions.map((suggestion): Row => ({ kind: 'title', suggestion })) : [])
+    ],
+    [enabled, hasQuery, templates, searching, suggestions]
+  )
+
   const accept = useCallback(
-    (suggestion: TitleSuggestion) => {
-      onPick(suggestion)
+    (row: Row) => {
+      if (row.kind === 'template') onPickTemplate?.(row.template)
+      else onPick(row.suggestion)
       // Closing here is enough to keep the list down afterwards: the fetch
       // effect never reopens it, and focus never left the input, so no `focus`
       // event is coming either. It reopens on the next keystroke.
@@ -111,10 +136,10 @@ export const TitleSuggestInput: React.FC<TitleSuggestInputProps> = ({
       setActiveIndex(-1)
       inputRef.current?.focus()
     },
-    [onPick]
+    [onPick, onPickTemplate]
   )
 
-  const visible = isOpen && searching && suggestions.length > 0
+  const visible = isOpen && rows.length > 0
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (!visible) {
@@ -135,13 +160,13 @@ export const TitleSuggestInput: React.FC<TitleSuggestInputProps> = ({
 
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setActiveIndex((i) => (i + 1) % suggestions.length)
+      setActiveIndex((i) => (i + 1) % rows.length)
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setActiveIndex((i) => (i <= 0 ? suggestions.length - 1 : i - 1))
-    } else if ((e.key === 'Enter' || e.key === 'Tab') && activeIndex >= 0) {
+      setActiveIndex((i) => (i <= 0 ? rows.length - 1 : i - 1))
+    } else if ((e.key === 'Enter' || e.key === 'Tab') && activeIndex >= 0 && rows[activeIndex]) {
       e.preventDefault()
-      accept(suggestions[activeIndex])
+      accept(rows[activeIndex])
     } else if (e.key === 'Escape') {
       // The dialog also listens for Escape; dismissing the list must not close
       // the whole editor out from under a half-written event.
@@ -190,26 +215,37 @@ export const TitleSuggestInput: React.FC<TitleSuggestInputProps> = ({
             boxShadow: '0 12px 32px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--color-border)'
           }}
         >
-          {suggestions.map((s, i) => {
-            const cal = calendarById.get(s.calendarId)
+          {rows.map((row, i) => {
+            const s = row.kind === 'template' ? row.template : row.suggestion
+            const cal = s.calendarId ? calendarById.get(s.calendarId) : undefined
             return (
               <button
-                key={s.title + s.calendarId}
+                key={`${row.kind}:${s.title}:${s.calendarId ?? ''}`}
                 type="button"
                 id={`gc-title-suggestion-${i}`}
                 role="option"
                 aria-selected={i === activeIndex}
-                onClick={() => accept(s)}
+                data-template={row.kind === 'template' || undefined}
+                title={row.kind === 'template' ? t('templates.title') : undefined}
+                onClick={() => accept(row)}
                 onMouseEnter={() => setActiveIndex(i)}
                 className={`flex w-full items-center gap-2 px-2 py-1.5 text-left transition-colors ${
                   i === activeIndex ? 'bg-hover' : ''
                 }`}
                 style={{ borderRadius: 'var(--radius-control)' }}
               >
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: cal?.color || 'var(--color-muted)' }}
-                />
+                {row.kind === 'template' ? (
+                  <BookmarkCheck
+                    className="h-3 w-3 shrink-0"
+                    style={{ color: row.template.color || cal?.color || 'var(--color-muted)' }}
+                    aria-label={t('templates.title')}
+                  />
+                ) : (
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: cal?.color || 'var(--color-muted)' }}
+                  />
+                )}
                 <span className="min-w-0 flex-1 truncate text-xs text-primary">{s.title}</span>
                 {suggestionShowCalendarName && cal && (
                   <span className="max-w-[40%] shrink-0 truncate text-[10px] text-muted">
