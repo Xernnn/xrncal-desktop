@@ -67,6 +67,9 @@ linux:
       arch:
         - x64
   category: Office;Calendar;
+  # xrncal: links (src/main/app-links.ts).
+  mimeTypes:
+    - x-scheme-handler/xrncal
   # No --ozone-platform=x11: in a Wayland session Electron 38+ runs as a native
   # Wayland client, and stays out of reach of every other X11 client (under
   # XWayland any of them can read xrncal's windows and keystrokes, passwords

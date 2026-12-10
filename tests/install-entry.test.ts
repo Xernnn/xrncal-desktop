@@ -15,6 +15,10 @@ function entry(home: string, more: Record<string, string> = {}): string {
 const line = (text: string, key: string): string | undefined => text.split('\n').find((l) => l.startsWith(`${key}=`))?.slice(key.length + 1)
 
 describe.skipIf(process.platform === 'win32')('the launcher app:install writes', () => {
+  it('takes calendar files and xrncal: links', () => {
+    expect(line(entry('/home/alex'), 'MimeType')).toBe('text/calendar;x-scheme-handler/xrncal;')
+  })
+
   // xdg-open splits Exec at its spaces and keeps any quotes as part of the
   // program's name, so a link given to it opened nothing.
   it('has quotes only in a home folder that needs them', () => {

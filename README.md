@@ -305,6 +305,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - The Location field offers the places you have used before as you type, accents optional ("ca phe" finds "Cà phê")
 - Each event can keep its own time zone and colour, kept when it syncs over CalDAV or is exported; events saved without one (as Google's export writes them) open in the zone you were in on their date
 - `.ics` import (Settings, drag a file onto the window, or *Open with xrncal*) and export per calendar; database backup and restore
+- `xrncal://event/<uid>?at=<its start>` and `xrncal://day/2026-12-16` links, for a launcher or another app's search to open
 - Detach a provider and keep every event it brought
 - Dialogs keep the keyboard inside them and announce themselves to screen readers
 

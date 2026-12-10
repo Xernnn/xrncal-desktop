@@ -33,8 +33,8 @@ xrncal follows Electron's multi-process model with strict security boundaries.
 │  exposes window.xrncal (XrncalAPI), typed IPC_CHANNELS      │
 └───────────────────────┬─────────────────────────────────────┘
                         │ ipcRenderer.invoke / ipcMain.handle
-                        │ + three push channels: SYNC.CHANGED,
-                        │   REMINDERS.CHANGED, ICS.FILE_OPENED
+                        │ + four push channels: SYNC.CHANGED,
+                        │   REMINDERS.CHANGED, ICS.FILE_OPENED, LINK.OPENED
 ┌───────────────────────▼─────────────────────────────────────┐
 │  Main Process                                               │
 │                                                             │

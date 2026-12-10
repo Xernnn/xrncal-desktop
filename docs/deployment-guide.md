@@ -435,6 +435,20 @@ when it is already running - and `src/main/opened-ics-files.ts` holds it until t
 collects it and asks which calendar to import into. Files can also be dropped on the window, or
 picked in Settings → *Import .ics file…*.
 
+## xrncal: Links
+
+The same desktop entries register `xrncal:` links, so a search outside the app can open what it found:
+
+| Link | Shows |
+|---|---|
+| `xrncal://event/<uid>?at=<its start>` | the event with that UID, on that date: `2026-12-16T09:00:00+11:00`, or `2026-12-16` for an all-day one. Without `at`, its date nearest to now |
+| `xrncal://day/2026-12-16` | the day |
+
+Each part is percent-encoded. Any web page can open such a link, so `src/main/app-links.ts` reads it as
+hostile and there is none that writes: at most a window comes up showing something. An event that is
+not here shows the day it was on. A link that comes while something is open over the calendar, such as
+an event being written, waits until that has closed.
+
 ---
 
 ## Linux Notes
