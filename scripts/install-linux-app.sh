@@ -96,7 +96,7 @@ Exec=env NO_CLEANUP=1${OZONE_ENV} $(in_exec "TMPDIR=${UNPACK_DIR}") $(in_exec "$
 Icon=${ICON_DIR}/${APP_ID}.png
 Terminal=false
 Categories=Office;Calendar;
-MimeType=text/calendar;
+MimeType=text/calendar;x-scheme-handler/xrncal;
 StartupWMClass=xrncal
 EOF
 chmod 644 "$DESKTOP_DIR/${APP_ID}.desktop"

@@ -32,6 +32,7 @@ import { parseIcsContent } from '../ics/parse-ics'
 import { generateIcs } from '../ics/write-ics'
 import { getSyncWorker } from './auth-sync-ipc'
 import { takeOpenedFiles } from '../opened-ics-files'
+import { takeLink } from '../app-links'
 import { writeSharedIcs } from '../share-ics-file'
 import { describeError } from '../sync/http'
 
@@ -76,6 +77,7 @@ export function registerCalendarIpcHandlers(): void {
   ipcMain.removeHandler(IPC_CHANNELS.ICS.IMPORT)
   ipcMain.removeHandler(IPC_CHANNELS.ICS.EXPORT)
   ipcMain.removeHandler(IPC_CHANNELS.ICS.TAKE_OPENED)
+  ipcMain.removeHandler(IPC_CHANNELS.LINK.TAKE)
 
   // 1. Calendar handlers
   ipcMain.handle(IPC_CHANNELS.CALENDAR.LIST, () => {
@@ -470,4 +472,5 @@ export function registerCalendarIpcHandlers(): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.ICS.TAKE_OPENED, () => takeOpenedFiles())
+  ipcMain.handle(IPC_CHANNELS.LINK.TAKE, () => takeLink((uid, at) => eventsRepo.findOccurrence(uid, at)))
 }

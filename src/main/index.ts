@@ -24,6 +24,7 @@ import { APP_ICON_PNG } from './app-icon'
 import { START_HIDDEN_ARG } from './launch-at-login'
 import { noticeRunningInTray, settleExistingProfile } from './first-run'
 import { icsPathsIn, queueOpenedFiles, setOpenedFileNotifier } from './opened-ics-files'
+import { appLinkIn, queueLink, setLinkNotifier } from './app-links'
 import { openDatabaseOrQuit } from './startup-database'
 import { setMainLocale } from './i18n-main'
 
@@ -171,14 +172,18 @@ if (!gotTheLock) {
   }
 
   // Launching again while running opens the existing app instead of a second
-  // copy - and hands over any .ics file it was asked to open.
+  // copy - and hands over any .ics file or xrncal: link it was asked to open.
   app.on('second-instance', (_event, argv) => {
     showMainWindow()
     queueOpenedFiles(icsPathsIn(argv))
+    queueLink(appLinkIn(argv))
   })
 
   setOpenedFileNotifier(() => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC_CHANNELS.ICS.FILE_OPENED)
+  })
+  setLinkNotifier(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC_CHANNELS.LINK.OPENED)
   })
 
   app.on('before-quit', () => {
@@ -234,6 +239,7 @@ if (!gotTheLock) {
     await refreshTrayHost()
     if (!(process.argv.includes(START_HIDDEN_ARG) && hasTray())) createWindow()
     queueOpenedFiles(icsPathsIn(process.argv.slice(1)))
+    queueLink(appLinkIn(process.argv.slice(1)))
 
     app.on('activate', () => showMainWindow())
     startAutoUpdates()

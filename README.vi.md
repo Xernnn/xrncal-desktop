@@ -305,6 +305,7 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 - Ô Địa điểm gợi ý những nơi bạn đã dùng khi đang gõ, không cần gõ dấu ("ca phe" ra "Cà phê")
 - Mỗi sự kiện có thể có múi giờ và màu riêng, giữ nguyên khi đồng bộ CalDAV hay xuất .ics; sự kiện lưu không kèm múi giờ (như bản xuất của Google) mở theo múi giờ nơi bạn ở vào ngày đó
 - Nhập `.ics` (trong Cài đặt, kéo tệp vào cửa sổ, hoặc *Mở bằng xrncal*) và xuất từng lịch; sao lưu và khôi phục dữ liệu
+- Liên kết `xrncal://event/<uid>?at=<giờ bắt đầu>` và `xrncal://day/2026-12-16`, để launcher hay ô tìm kiếm của app khác mở được
 - Gỡ tài khoản mà vẫn giữ lại sự kiện
 - Hộp thoại giữ bàn phím ở bên trong và tự báo mình là hộp thoại cho trình đọc màn hình
 

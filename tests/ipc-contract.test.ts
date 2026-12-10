@@ -222,6 +222,10 @@ describe('IPC Channels and Contracts', () => {
         takeOpenedFiles: async () => [],
         onFileOpened: () => () => {}
       },
+      links: {
+        take: async () => null,
+        onOpened: () => () => {}
+      },
       mini: {
         openMain: async () => {},
         toggle: async () => {},

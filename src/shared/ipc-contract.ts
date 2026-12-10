@@ -112,6 +112,12 @@ export const IPC_CHANNELS = {
     /** Main -> renderer: an opened file is waiting. */
     FILE_OPENED: 'xrncal:ics:file-opened'
   },
+  LINK: {
+    /** What an `xrncal:` link, opened outside the app, asks to show. */
+    TAKE: 'xrncal:link:take',
+    /** Main -> renderer: a link is waiting. */
+    OPENED: 'xrncal:link:opened'
+  },
   PRINT: {
     SAVE_PDF: 'xrncal:print:save-pdf',
     PRINT: 'xrncal:print:print',
@@ -179,6 +185,12 @@ export interface IcsExportResult {
   filePath?: string
   /** 'cancelled' when the save dialog was dismissed. */
   message?: string
+}
+
+/** What an `xrncal:` link leads to: a day, and the event on it that it names. */
+export interface OpenedLink {
+  day: string
+  occurrence?: ExpandedOccurrence
 }
 
 /** An .ics file the OS handed to xrncal, read and waiting to be imported. */
@@ -324,6 +336,12 @@ export interface XrncalAPI {
     takeOpenedFiles: () => Promise<OpenedIcsFile[]>
     /** Fires when an opened file is waiting. Returns an unsubscribe. */
     onFileOpened: (callback: () => void) => () => void
+  },
+  links: {
+    /** Collect the `xrncal:` link opened last, if one is waiting. */
+    take: () => Promise<OpenedLink | null>
+    /** Fires when a link is waiting. Returns an unsubscribe. */
+    onOpened: (callback: () => void) => () => void
   },
   print: {
     /** Save the print sheet as an A4 landscape PDF where the user picks. */
