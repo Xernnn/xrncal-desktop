@@ -82,12 +82,17 @@ if [[ "${XRNCAL_X11:-}" == "1" ]]; then
   OZONE_ENV=" XRNCAL_X11=1"
   OZONE_ARGS=" --ozone-platform=x11"
 fi
+# Paths are in quotes only when they need them: xdg-open, which opens links for
+# every program that has no way of its own, splits Exec at spaces and keeps the
+# quotes as part of the name, so it found no program called "…/xrncal.AppImage"
+# and every link it was given went nowhere.
+in_exec() { if [[ "$1" =~ ^[A-Za-z0-9_@+=:,./~-]+$ ]]; then printf '%s' "$1"; else printf '"%s"' "$1"; fi; }
 cat > "$DESKTOP_DIR/${APP_ID}.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=${APP_NAME}
 Comment=Modern desktop calendar with multi-provider sync
-Exec=env NO_CLEANUP=1${OZONE_ENV} "TMPDIR=${UNPACK_DIR}" "${TARGET_APPIMAGE}" --appimage-extract-and-run${OZONE_ARGS} %U
+Exec=env NO_CLEANUP=1${OZONE_ENV} $(in_exec "TMPDIR=${UNPACK_DIR}") $(in_exec "$TARGET_APPIMAGE") --appimage-extract-and-run${OZONE_ARGS} %U
 Icon=${ICON_DIR}/${APP_ID}.png
 Terminal=false
 Categories=Office;Calendar;
