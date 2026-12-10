@@ -59,6 +59,7 @@ xrncal/
 │   │   ├── setting-effects.ts   # Settings the main process acts on (theme source, launch at login)
 │   │   ├── window-background.ts # A new window's canvas colour, in the theme about to be drawn
 │   │   ├── opened-ics-files.ts  # .ics files the OS opened xrncal with, held for the renderer
+│   │   ├── app-links.ts         # xrncal: links opened outside the app: read as hostile, held for the renderer
 │   │   ├── restore-database.ts  # Restore from a backup: check, set the current data aside, swap, restart
 │   │   ├── updater.ts           # electron-updater against GitHub releases (packaged builds only)
 │   │   └── secure-store.ts      # safeStorage wrapper for OAuth tokens, CalDAV credentials and OAuth clients typed into the app
@@ -181,7 +182,7 @@ xrncal/
 | `mini-window.ts` | Frameless 380×520 companion window; always-on-top toggle |
 | `tray.ts` | System tray icon (the app icon), context menu via `setContextMenu` (Linux panels cannot pop one up), single-click toggle |
 | `first-run.ts`, `launch-at-login.ts`, `setting-effects.ts` | First run and existing profiles; start at sign-in; settings main acts on |
-| `opened-ics-files.ts`, `restore-database.ts` | .ics files opened with xrncal; restore from backup |
+| `opened-ics-files.ts`, `app-links.ts`, `restore-database.ts` | .ics files and `xrncal:` links opened with xrncal; restore from backup |
 | `notifications/reminder-scheduler.ts` | Rings each occurrence's own reminders (or the Google calendar default it follows; the default reminders only fill in new events); keeps rung reminders for snooze / join until dismissed |
 
 ### `src/preload`
@@ -200,6 +201,7 @@ xrncal/
 | `calendars` | `list`, `create`, `update`, `delete` |
 | `events` | `queryRange`, `getById`, `create`, `update`, `delete`, `move`, `copy`, `updateScope`, `deleteScope`, `upsertException`, `materializeLunar`, `detachLunar`, `search`, `suggestTitles`, `suggestLocations`, `shareIcs`, `listConflicts`, `resolveConflict`, `respond`, `restore` |
 | `ics` | `importIcs`, `exportIcs` (save dialog), `takeOpenedFiles`, `onFileOpened` |
+| `links` | `take`, `onOpened` |
 | `mini` | `openMain`, `toggle`, `getUpcoming`, `setAlwaysOnTop` |
 | `holidays` | `subscribe`, `unsubscribe` |
 | `subscriptions` | `add`, `refresh` |
@@ -224,6 +226,7 @@ one concern:
   a pure function from a key press and the app's state to a command (tested without a DOM);
   App's `runKeyCommand` carries it out.
 - `useCalendarContextMenu`, `useIcsIntake` (opened, picked and dropped `.ics` files),
+  `useAppLinks` (`xrncal:` links, followed once nothing is open over the calendar),
   `useZoneFollowing` (adds a time-zone move to Where you were), `useAutoHideHeader`,
   `useLastPointer` (which side the editor opens on).
 

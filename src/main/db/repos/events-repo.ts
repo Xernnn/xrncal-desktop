@@ -2151,6 +2151,39 @@ export class EventsRepo {
   }
 
   /**
+   * The date of the event a link names by its UID: the one starting at `at`
+   * (a moment, or a day for an all-day event), else the one nearest to it - the
+   * event may have moved since the link was made - or to now without one.
+   *
+   * A UID is an event's own, not a row's: the same invitation in two calendars
+   * is two rows, and one date of a series kept by itself shares its series'.
+   */
+  findOccurrence(uid: string, at: string | null, now = new Date()): ExpandedOccurrence | null {
+    const rows = this.db
+      .prepare(
+        `SELECT e.* FROM events e JOIN calendars c ON c.id = e.calendar_id
+         WHERE e.uid = ? AND e.is_deleted = 0 ORDER BY c.is_visible DESC, e.dtstart_utc DESC LIMIT 20`
+      )
+      .all<EventRow>(uid)
+    const ids = rows.map((r) => r.id)
+    const exceptionsByMaster = this.getExceptionsForEvents(ids)
+    const coveredYearsByMaster = this.getMaterializedYearsFor(ids)
+    const wanted = at === null ? now.getTime() : Date.parse(at)
+
+    let best: ExpandedOccurrence | null = null
+    const awayFrom = (o: ExpandedOccurrence): number => Math.abs(Date.parse(o.startUtc) - wanted)
+    for (const row of rows) {
+      const event = mapRowToEvent(row)
+      const repeats = Boolean(event.rrule || event.lunarRule)
+      const occurrence = repeats
+        ? nearestOccurrence(event, exceptionsByMaster.get(row.id) ?? [], wanted, coveredYearsByMaster.get(row.id))
+        : expandOccurrences(event, [], event.dtStartUtc, event.dtEndUtc)[0]
+      if (occurrence && (!best || awayFrom(occurrence) < awayFrom(best))) best = occurrence
+    }
+    return best
+  }
+
+  /**
    * Recent events flattened for the title autocomplete.
    *
    * Read-only calendars are left out: a suggestion carries the calendar to

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.4.1-5865F2?style=flat-square" alt="Version 1.4.1">
+  <img src="https://img.shields.io/badge/version-1.5.0-5865F2?style=flat-square" alt="Version 1.5.0">
   <img src="https://img.shields.io/badge/Windows-10%2F11-1A73E8?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Linux-AppImage-34C77B?style=flat-square" alt="Linux">
   <img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square" alt="Electron">
@@ -143,7 +143,7 @@ The way xrncal looks and behaves follows One Calendar (Code Spark), which has no
 
 ## Install
 
-No release has been published yet: version 1.4.1 is in `package.json`, and the release workflow is ready. Until a release is out, [build it yourself](#build-it-yourself).
+No release has been published yet: version 1.5.0 is in `package.json`, and the release workflow is ready. Until a release is out, [build it yourself](#build-it-yourself).
 
 A release will be at **[Releases](https://github.com/Xernnn/xrncal-desktop/releases/latest)**, with:
 
@@ -305,6 +305,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - The Location field offers the places you have used before as you type, accents optional ("ca phe" finds "Cà phê")
 - Each event can keep its own time zone and colour, kept when it syncs over CalDAV or is exported; events saved without one (as Google's export writes them) open in the zone you were in on their date
 - `.ics` import (Settings, drag a file onto the window, or *Open with xrncal*) and export per calendar; database backup and restore
+- `xrncal://event/<uid>?at=<its start>` and `xrncal://day/2026-12-16` links, for a launcher or another app's search to open
 - Detach a provider and keep every event it brought
 - Dialogs keep the keyboard inside them and announce themselves to screen readers
 

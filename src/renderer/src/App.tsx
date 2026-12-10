@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DateTime } from 'luxon'
 import type { ExpandedOccurrence } from '@shared/event-model'
+import type { OpenedLink } from '@shared/ipc-contract'
 import type { KeyCommand } from '@shared/keyboard-commands'
 import {
   sortForCursor,
@@ -39,6 +40,7 @@ import { useLastPointer } from './hooks/use-last-pointer'
 import { useZoneFollowing } from './hooks/use-zone-following'
 import { useAutoHideHeader } from './hooks/use-auto-hide-header'
 import { useIcsIntake } from './hooks/use-ics-intake'
+import { useAppLinks } from './hooks/use-app-links'
 import { useCalendarContextMenu } from './hooks/use-calendar-context-menu'
 import { useKeyCommands } from './hooks/use-key-commands'
 import MonthView from './views/MonthView'
@@ -385,6 +387,18 @@ const CalendarApp: React.FC = () => {
     isSearchPaletteOpen ||
     Boolean(commands.pendingScope) ||
     Boolean(pendingDrop)
+
+  // An xrncal: link shows its day, and its event as a search result's opens.
+  const showLink = useCallback(
+    (link: OpenedLink) => {
+      setAnchorDate(DateTime.fromISO(link.day))
+      if (!link.occurrence) return
+      setSelection({ occurrenceId: link.occurrence.id, eventId: link.occurrence.eventId })
+      openEditor({ occurrence: link.occurrence })
+    },
+    [openEditor]
+  )
+  useAppLinks(isOverlayOpen || !ready, showLink)
 
   // These close themselves on Escape - the accounts dialog steps back a page
   // per press. Handling it here as well would close two layers with one press.

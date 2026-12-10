@@ -112,6 +112,14 @@ const xrncalApi: XrncalAPI = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.ICS.FILE_OPENED, listener)
     }
   },
+  links: {
+    take: () => ipcRenderer.invoke(IPC_CHANNELS.LINK.TAKE),
+    onOpened: (callback: () => void) => {
+      const listener = (): void => callback()
+      ipcRenderer.on(IPC_CHANNELS.LINK.OPENED, listener)
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.LINK.OPENED, listener)
+    }
+  },
   mini: {
     openMain: () => ipcRenderer.invoke(IPC_CHANNELS.MINI.OPEN_MAIN),
     toggle: () => ipcRenderer.invoke(IPC_CHANNELS.MINI.TOGGLE),
