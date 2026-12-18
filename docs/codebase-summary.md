@@ -179,6 +179,7 @@ xrncal/
 | `updater.ts` | Downloads new releases in the background and installs them on quit; follows `checkForUpdates` (off by default) |
 | `ics/` | ICS file import (ical.js) and export (RFC 5545 writer) |
 | `secure-store.ts` | `safeStorage` wrapper; fail-closed on Linux if keyring unavailable |
+| `keyring.ts` | Waits for a locked Linux keyring to be opened, off the main thread, before anything reads a secret |
 | `mini-window.ts` | Frameless 380×520 companion window; always-on-top toggle |
 | `tray.ts` | System tray icon (the app icon), context menu via `setContextMenu` (Linux panels cannot pop one up), single-click toggle |
 | `first-run.ts`, `launch-at-login.ts`, `setting-effects.ts` | First run and existing profiles; start at sign-in; settings main acts on |

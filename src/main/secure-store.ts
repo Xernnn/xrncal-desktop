@@ -1,6 +1,7 @@
 import { safeStorage } from 'electron'
 import type { OAuthClient, OAuthProvider } from '@shared/oauth-client'
 import type { ISqliteDatabase } from './db/sqlite-driver'
+import { keyring } from './keyring'
 
 export class EncryptionUnavailableError extends Error {
   constructor() {
@@ -16,9 +17,12 @@ export class SecureStore {
    * Check if OS safeStorage encryption is available. On Linux without a
    * keyring Electron falls back to 'basic_text', a key built into every copy of
    * Chromium - encryption in name only, so it counts as unavailable here
-   * whatever isEncryptionAvailable() says.
+   * whatever isEncryptionAvailable() says. A keyring whose prompt is open or
+   * was refused is not asked at all: that would stop the app until it is
+   * answered (keyring.ts).
    */
   isAvailable(): boolean {
+    if (!keyring.readable()) return false
     try {
       if (typeof safeStorage?.isEncryptionAvailable !== 'function' || !safeStorage.isEncryptionAvailable()) return false
       if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text') return false
@@ -86,6 +90,15 @@ export class SecureStore {
 
   deleteOAuthClient(provider: OAuthProvider): void {
     this.remove(`oauth-client:${provider}`)
+  }
+
+  /** Whether anything encrypted is saved here, and so whether a sync will need the keyring. */
+  hasSecrets(): boolean {
+    if (!this.db) return false
+    return (
+      this.db.prepare("SELECT 1 AS found FROM settings WHERE key LIKE 'token:%' OR key LIKE 'oauth-client:%' LIMIT 1").get() !==
+      undefined
+    )
   }
 
   private put(key: string, data: unknown): void {

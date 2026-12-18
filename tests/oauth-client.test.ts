@@ -28,6 +28,7 @@ vi.mock('electron', async () => {
 
 const { initDatabase, closeDatabase } = await import('../src/main/db/database')
 const { SecureStore } = await import('../src/main/secure-store')
+const { keyring } = await import('../src/main/keyring')
 const { SettingsRepo } = await import('../src/main/db/repos/settings-repo')
 const { activeOAuthClient, oauthClientInfo, saveOAuthClient } = await import('../src/main/oauth/oauth-clients')
 const { registerAuthSyncIpcHandlers } = await import('../src/main/ipc/auth-sync-ipc')
@@ -41,6 +42,10 @@ const OTHER_GOOGLE_ID = '5678-def.apps.googleusercontent.com'
 const MICROSOFT_ID = '12345678-1234-1234-1234-123456789012'
 const SECRET = 'GOCSPX-not-a-real-secret'
 const ENV_KEYS = ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET']
+
+// The keyring here is the stub above, always open: the desktop's own is never asked.
+vi.spyOn(keyring, 'ready').mockResolvedValue()
+vi.spyOn(keyring, 'readyForPerson').mockResolvedValue()
 
 describe('checking what was typed', () => {
   const form = (clientId: string, clientSecret = '') => ({ clientId, clientSecret })
@@ -151,10 +156,10 @@ describe('sign-in details kept in the app', () => {
     expect(activeOAuthClient(store, 'microsoft')).toEqual({ clientId: MICROSOFT_ID })
   })
 
-  it('refuses invalid details and unknown providers over IPC', () => {
-    expect(() => invoke(IPC_CHANNELS.AUTH.SAVE_OAUTH_CLIENT, 'google', { clientId: 'nonsense' })).toThrow(/idFormat/)
-    expect(() => invoke(IPC_CHANNELS.AUTH.SAVE_OAUTH_CLIENT, 'token', { clientId: GOOGLE_ID })).toThrow(/Unknown/)
-    expect(() => invoke(IPC_CHANNELS.AUTH.GET_OAUTH_CLIENT, 'token')).toThrow(/Unknown/)
+  it('refuses invalid details and unknown providers over IPC', async () => {
+    await expect(invoke(IPC_CHANNELS.AUTH.SAVE_OAUTH_CLIENT, 'google', { clientId: 'nonsense' })).rejects.toThrow(/idFormat/)
+    await expect(invoke(IPC_CHANNELS.AUTH.SAVE_OAUTH_CLIENT, 'token', { clientId: GOOGLE_ID })).rejects.toThrow(/Unknown/)
+    await expect(invoke(IPC_CHANNELS.AUTH.GET_OAUTH_CLIENT, 'token')).rejects.toThrow(/Unknown/)
     expect(() => invoke(IPC_CHANNELS.AUTH.CLEAR_OAUTH_CLIENT, 'x')).toThrow(/Unknown/)
   })
 
