@@ -5,6 +5,7 @@ import { getDatabase } from '../db/database'
 import { GoogleOAuthManager } from '../oauth/google-oauth'
 import { MicrosoftOAuthManager } from '../oauth/microsoft-oauth'
 import { activeOAuthClient, oauthClientInfo, saveOAuthClient } from '../oauth/oauth-clients'
+import { keyring } from '../keyring'
 import { SecureStore } from '../secure-store'
 import { normalizeCalDavUrl, defaultCalDavName, sendsPasswordInClear } from '../sync/caldav-discover'
 import { CalDavAdapter, type CalDavCredentials } from '../sync/caldav-adapter'
@@ -63,16 +64,21 @@ export function registerAuthSyncIpcHandlers(): void {
 
   // The account picker asks first, so a copy without an OAuth client says
   // so up front and leads to the form, instead of failing in the browser.
-  ipcMain.handle(IPC_CHANNELS.AUTH.PROVIDER_STATUS, (): ProviderStatus => ({
-    google: activeOAuthClient(secureStore, 'google') !== null,
-    microsoft: activeOAuthClient(secureStore, 'microsoft') !== null
-  }))
+  ipcMain.handle(IPC_CHANNELS.AUTH.PROVIDER_STATUS, async (): Promise<ProviderStatus> => {
+    if (secureStore.hasSecrets()) await keyring.ready()
+    return {
+      google: activeOAuthClient(secureStore, 'google') !== null,
+      microsoft: activeOAuthClient(secureStore, 'microsoft') !== null
+    }
+  })
 
-  ipcMain.handle(IPC_CHANNELS.AUTH.GET_OAUTH_CLIENT, (_event, provider: unknown): OAuthClientInfo =>
-    oauthClientInfo(secureStore, requireOAuthProvider(provider))
-  )
+  ipcMain.handle(IPC_CHANNELS.AUTH.GET_OAUTH_CLIENT, async (_event, provider: unknown): Promise<OAuthClientInfo> => {
+    await keyring.ready()
+    return oauthClientInfo(secureStore, requireOAuthProvider(provider))
+  })
 
-  ipcMain.handle(IPC_CHANNELS.AUTH.SAVE_OAUTH_CLIENT, (_event, provider: unknown, client: unknown) => {
+  ipcMain.handle(IPC_CHANNELS.AUTH.SAVE_OAUTH_CLIENT, async (_event, provider: unknown, client: unknown) => {
+    await keyring.readyForPerson()
     saveOAuthClient(secureStore, requireOAuthProvider(provider), client)
   })
 
@@ -83,6 +89,7 @@ export function registerAuthSyncIpcHandlers(): void {
   // Google OAuth
   ipcMain.handle(IPC_CHANNELS.AUTH.CONNECT_GOOGLE, async () => {
     try {
+      await keyring.readyForPerson()
       const client = activeOAuthClient(secureStore, 'google')
       if (!client) return { success: false, message: "Google sign-in isn't configured." }
 
@@ -108,6 +115,7 @@ export function registerAuthSyncIpcHandlers(): void {
   // Microsoft OAuth
   ipcMain.handle(IPC_CHANNELS.AUTH.CONNECT_MICROSOFT, async () => {
     try {
+      await keyring.readyForPerson()
       const client = activeOAuthClient(secureStore, 'microsoft')
       if (!client) return { success: false, message: "Microsoft sign-in isn't configured." }
 
@@ -133,6 +141,7 @@ export function registerAuthSyncIpcHandlers(): void {
   // CalDAV Connection
   ipcMain.handle(IPC_CHANNELS.AUTH.CONNECT_CALDAV, async (_event, input: ConnectCalDavInput) => {
     try {
+      await keyring.readyForPerson()
       if (!secureStore.isAvailable()) {
         throw new Error('OS Keyring encryption is unavailable. Cannot store credentials securely.')
       }

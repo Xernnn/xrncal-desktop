@@ -13,6 +13,8 @@ import { BrowserWindow } from 'electron'
 import { IPC_CHANNELS } from '@shared/ipc-contract'
 import { log, type LogLevel } from '../log'
 import { describeError } from './http'
+import { keyring } from '../keyring'
+import { SecureStore } from '../secure-store'
 
 /**
  * What changed in the accounts' sync errors since the last round, as log
@@ -100,6 +102,10 @@ export class SyncWorker {
     this.googleEngine = new GoogleSyncEngine(db)
     this.microsoftEngine = new MicrosoftSyncEngine(db)
     this.caldavEngine = new CalDavSyncEngine(db)
+    // A keyring refused at first and opened later: the accounts can sync now.
+    keyring.onOpened(() => {
+      if (this.timer) this.triggerSync().catch(() => {})
+    })
   }
 
   /**
@@ -219,24 +225,29 @@ export class SyncWorker {
     return this.manual
   }
 
-  private async afterRunning(allFeeds: boolean): Promise<SyncResult> {
+  private async afterRunning(byPerson: boolean): Promise<SyncResult> {
     while (this.running) await this.running.catch(() => undefined)
-    return this.startRound(allFeeds)
+    return this.startRound(byPerson)
   }
 
-  private startRound(allFeeds: boolean): Promise<SyncResult> {
-    const round = this.syncRound(allFeeds).finally(() => {
+  private startRound(byPerson: boolean): Promise<SyncResult> {
+    const round = this.syncRound(byPerson).finally(() => {
       this.running = null
     })
     this.running = round
     return round
   }
 
-  /** One two-way sync of every Google, Microsoft and CalDAV account, and the subscribed calendars. */
-  private async syncRound(allFeeds: boolean): Promise<SyncResult> {
+  /** One two-way sync of every Google, Microsoft and CalDAV account, and the subscribed
+   *  calendars. `byPerson` when somebody pressed for it: Sync now, or R. */
+  private async syncRound(byPerson: boolean): Promise<SyncResult> {
     this.lastStartedAt = Date.now()
     this.engineErrors = {}
     try {
+      // The saved passwords are behind the system keyring, which may be waiting
+      // to be opened. Not asked for when no account has one saved.
+      if (new SecureStore(this.db).hasSecrets()) await (byPerson ? keyring.readyForPerson() : keyring.ready())
+
       // Run the three providers concurrently and settle independently: in
       // sequence, a slow provider delays the other two and a throw from the
       // first skips the rest entirely.
@@ -251,7 +262,7 @@ export class SyncWorker {
         this.caldavEngine.syncAll().catch((err) => this.engineFailure('CalDAV', err)),
         // Calendars subscribed to by link; each is fetched only when it is due,
         // unless the user asked for this sync.
-        (allFeeds ? refreshAllSubscriptions(this.db) : refreshDueSubscriptions(this.db)).catch((err) => ({
+        (byPerson ? refreshAllSubscriptions(this.db) : refreshDueSubscriptions(this.db)).catch((err) => ({
           pulledCount: 0,
           errorCount: 1,
           problems: [describeError(err)]
