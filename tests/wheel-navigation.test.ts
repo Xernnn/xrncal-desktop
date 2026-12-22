@@ -29,6 +29,66 @@ describe('wheelNavigation', () => {
     expect(wheelNavigation({ deltaY: -120, now: 1000, lastWheelAt: 0 }).step).toBe(-1)
   })
 
+  it('steps forward or back on horizontal touchpad movement', () => {
+    expect(wheelNavigation({ deltaX: 120, deltaY: 0, now: 1000, lastWheelAt: 0 }).step).toBe(1)
+    expect(wheelNavigation({ deltaX: -120, deltaY: 0, now: 1000, lastWheelAt: 0 }).step).toBe(-1)
+  })
+
+  it('can navigate horizontally while leaving vertical movement to the time scroller', () => {
+    expect(wheelNavigation({ deltaX: 0, deltaY: 120, horizontalOnly: true, now: 1000, lastWheelAt: 0 }).step).toBe(0)
+    expect(wheelNavigation({ deltaX: 120, deltaY: 0, horizontalOnly: true, now: 1000, lastWheelAt: 0 }).step).toBe(1)
+  })
+
+  it('accumulates small horizontal packets and tolerates vertical noise in Week', () => {
+    let state = { lastWheelAt: 0, pendingDeltaX: 0, pendingDeltaY: 0, gestureLocked: false }
+    const steps: number[] = []
+    for (const [now, deltaX, deltaY] of [[1000, 3, 1], [1016, 3, 1], [1032, 3, 1]] as const) {
+      const outcome = wheelNavigation({
+        deltaX,
+        deltaY,
+        horizontalOnly: true,
+        now,
+        ...state
+      })
+      state = outcome
+      steps.push(outcome.step)
+    }
+    expect(steps).toEqual([0, 0, 1])
+  })
+
+  it('does not navigate on vertical Week scroll, even when packets are fragmented', () => {
+    let state = { lastWheelAt: 0, pendingDeltaX: 0, pendingDeltaY: 0, gestureLocked: false }
+    const steps: number[] = []
+    for (const [now, deltaX, deltaY] of [[1000, 1, 4], [1016, 1, 4], [1032, 1, 4], [1048, 1, 4]] as const) {
+      const outcome = wheelNavigation({
+        deltaX,
+        deltaY,
+        horizontalOnly: true,
+        now,
+        ...state
+      })
+      state = outcome
+      steps.push(outcome.step)
+    }
+    expect(steps.every((step) => step === 0)).toBe(true)
+  })
+
+  it('takes only one Week step during a fragmented horizontal flick', () => {
+    let state = { lastWheelAt: 0, pendingDeltaX: 0, pendingDeltaY: 0, gestureLocked: false }
+    const steps: number[] = []
+    for (let now = 1000; now < 1300; now += 16) {
+      const outcome = wheelNavigation({ deltaX: 3, deltaY: 0, horizontalOnly: true, now, ...state })
+      state = outcome
+      steps.push(outcome.step)
+    }
+    expect(steps.filter((step) => step !== 0)).toEqual([1])
+  })
+
+  it('uses the stronger axis for a diagonal touchpad movement', () => {
+    expect(wheelNavigation({ deltaX: 100, deltaY: -50, now: 1000, lastWheelAt: 0 }).step).toBe(1)
+    expect(wheelNavigation({ deltaX: 50, deltaY: -100, now: 1000, lastWheelAt: 0 }).step).toBe(-1)
+  })
+
   it('ignores the small deltas a trackpad emits while settling', () => {
     const out = wheelNavigation({
       deltaY: WHEEL_DELTA_THRESHOLD - 1,
@@ -66,6 +126,10 @@ describe('wheelNavigation', () => {
   it('lets a scroller with room left keep the gesture', () => {
     expect(wheelNavigation({ deltaY: 120, now: 1000, lastWheelAt: 0, scroller: midway }).step).toBe(0)
     expect(wheelNavigation({ deltaY: -120, now: 1000, lastWheelAt: 0, scroller: midway }).step).toBe(0)
+  })
+
+  it('lets a horizontal swipe navigate even when the pointer is in a vertical scroller', () => {
+    expect(wheelNavigation({ deltaX: 120, deltaY: 0, now: 1000, lastWheelAt: 0, scroller: midway }).step).toBe(1)
   })
 
   it('steps once the scroller is against the edge the wheel is pushing', () => {

@@ -17,7 +17,12 @@ vi.mock('electron', async () => {
   const stub = await vi.importActual<Record<string, unknown>>('./stubs/electron')
   class FakeWindow {
     handlers = new Map<string, (...args: unknown[]) => void>()
-    webContents = { on: () => undefined, setWindowOpenHandler: () => undefined, send: () => undefined }
+    webContents = {
+      on: () => undefined,
+      setWindowOpenHandler: () => undefined,
+      setVisualZoomLevelLimits: () => Promise.resolve(),
+      send: () => undefined
+    }
     constructor(public options: Record<string, unknown>) {
       windows.push(this)
     }

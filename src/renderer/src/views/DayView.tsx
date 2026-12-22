@@ -78,14 +78,17 @@ export const DayView: React.FC<DayViewProps> = ({
   const scrollRef = useRef<HTMLDivElement>(null)
   const columnRef = useRef<HTMLDivElement>(null)
   const allDayScrollRef = useRef<HTMLDivElement>(null)
+  const navigationAreaRef = useRef<HTMLDivElement>(null)
+  const allDayAreaRef = useRef<HTMLDivElement>(null)
 
-  // Navigation lives on the date header and the all-day row, and deliberately
-  // not on the hour grid below, where the wheel means what it has always
-  // meant: scroll the 24 hours. The all-day row scrolls itself once it is
-  // full, so the wheel only steps the day from either end of it.
+  // Vertical navigation lives on the date header and all-day row; horizontal
+  // touchpad swipes navigate from anywhere. The hour grid keeps vertical
+  // scrolling for its 24 hours.
   const handleWheel = useWheelNavigation({
     onPrev: onPrevDay,
     onNext: onNextDay,
+    verticalAreaRef: navigationAreaRef,
+    secondVerticalAreaRef: allDayAreaRef,
     scrollerRef: allDayScrollRef
   })
 
@@ -169,10 +172,10 @@ export const DayView: React.FC<DayViewProps> = ({
   )
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-surface select-none relative">
+    <div onWheel={handleWheel} className="flex h-full w-full flex-col overflow-hidden bg-surface select-none relative">
       {/* Header */}
       <div
-        onWheel={handleWheel}
+        ref={navigationAreaRef}
         className="flex shrink-0 items-center border-b border-hairline bg-app/40 px-6 py-3.5"
       >
         <div className="flex items-center gap-3.5 min-w-0">
@@ -219,7 +222,7 @@ export const DayView: React.FC<DayViewProps> = ({
           It previously lived inside the header row, floating beside the date and
           aligned with nothing. */}
       <div
-        onWheel={handleWheel}
+        ref={allDayAreaRef}
         className={`grid ${gridColsClass} shrink-0 items-start border-b border-hairline bg-app/40`}
       >
         <div className="py-2 pr-3 text-right text-[11px] font-medium text-muted select-none">

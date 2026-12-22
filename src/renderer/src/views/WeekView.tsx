@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useMemo, useCallback } from 'react'
+import React, { useRef, useEffect, useLayoutEffect, useMemo, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import HourGutter from '../components/HourGutter'
 import { DateTime } from 'luxon'
@@ -116,7 +116,6 @@ export const WeekView: React.FC<WeekViewProps> = ({
   const { t } = useTranslation()
   const scrollRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
-  const allDayScrollRef = useRef<HTMLDivElement>(null)
 
   const { hourBlockSize, dayStartHour, dragSnapMinutes, firstDayOfWeek } = useDisplayPreferences()
   const HOUR_HEIGHT = HOUR_HEIGHT_BY_SIZE[hourBlockSize]
@@ -125,6 +124,19 @@ export const WeekView: React.FC<WeekViewProps> = ({
 
   const today = useToday()
   const weekStartKey = weekSpanDays(anchorDate, firstDayOfWeek, weekSpan)[0].toISODate()
+  const previousWeekStart = useRef(weekStartKey)
+  const [slideDirection, setSlideDirection] = useState<'previous' | 'next' | null>(null)
+
+  useLayoutEffect(() => {
+    const previous = previousWeekStart.current
+    previousWeekStart.current = weekStartKey
+    if (!previous || !weekStartKey || previous === weekStartKey) return
+
+    setSlideDirection(weekStartKey < previous ? 'previous' : 'next')
+    const timer = window.setTimeout(() => setSlideDirection(null), 220)
+    return () => window.clearTimeout(timer)
+  }, [weekStartKey])
+
   const weekDays = useMemo(() => {
     const start = DateTime.fromFormat(weekStartKey ?? '', 'yyyy-MM-dd').startOf('day')
     return Array.from({ length: weekSpanLength(weekSpan) }, (_, i) => start.plus({ days: i }))
@@ -157,14 +169,12 @@ export const WeekView: React.FC<WeekViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Navigation lives on the header band - day names and the all-day strip -
-  // and deliberately not on the hour grid below, where the wheel means what it
-  // has always meant: scroll the 24 hours. The strip itself scrolls once it is
-  // full, so the wheel only steps the week from either end of it.
+  // Horizontal two-finger swipes navigate weeks anywhere in this view.
+  // Vertical movement is left to the hour and all-day scrollers.
   const handleWheel = useWheelNavigation({
     onPrev: onPrevWeek,
     onNext: onNextWeek,
-    scrollerRef: allDayScrollRef
+    horizontalOnly: true
   })
 
   // Memoized so the all-day layout below is only redone when the events (or a
@@ -213,13 +223,21 @@ export const WeekView: React.FC<WeekViewProps> = ({
     return { topPos: (startMin / 60) * HOUR_HEIGHT, height: ((endMin - startMin) / 60) * HOUR_HEIGHT }
   }
   return (
-    <div className="relative flex h-full w-full min-w-0 flex-col overflow-hidden bg-surface select-none">
+    <div
+      onWheel={handleWheel}
+      className="relative flex h-full w-full min-w-0 flex-col overflow-hidden bg-surface select-none"
+    >
+      <div
+        className={`relative flex h-full w-full min-w-0 flex-col ${
+        slideDirection === 'previous' ? 'gc-week-enter-previous' : slideDirection === 'next' ? 'gc-week-enter-next' : ''
+      }`}
+      >
       {/* The header band: day names, then the all-day strip. Each reserves the
           same scrollbar gutter as the hour grid below, so all three line up
           column for column - and the strip, which scrolls once it holds more
           lanes than it shows, draws its scrollbar in that gutter instead of
           taking it out of the last day. */}
-      <div onWheel={handleWheel} className="shrink-0 border-b border-hairline">
+      <div className="shrink-0 border-b border-hairline">
         <div className="gc-week-header overflow-x-hidden border-b border-hairline [scrollbar-gutter:stable]">
           <div className={`gc-week-grid grid ${gridColsClass} divide-x divide-hairline`}>
             <div className="flex items-center justify-center bg-app">
@@ -288,7 +306,6 @@ export const WeekView: React.FC<WeekViewProps> = ({
             border of its own (the line above it is the day names'), or the cap
             would come out a pixel short of ten lanes. */}
         <div
-          ref={allDayScrollRef}
           className="gc-allday-scroll overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]"
           style={{ maxHeight: `${allDayMaxHeight}px` }}
         >
@@ -489,6 +506,7 @@ export const WeekView: React.FC<WeekViewProps> = ({
       {slotPreview && (
         <ResizeTimeTooltip label={slotPreview.label} x={slotPreview.clientX} y={slotPreview.clientY} />
       )}
+      </div>
     </div>
   )
 }

@@ -35,9 +35,14 @@ export function isAppUrl(url: string, devServer = devServerUrl()): boolean {
   }
 }
 
-/** No new windows, and no navigating away from the app: a link opens in the
- *  browser (web and mail addresses only), anything else goes nowhere. */
+/** Bounded pinch zoom, no new windows, and no navigating away from the app:
+ *  safe links open in the browser, anything else goes nowhere. */
 export function lockDownContents(contents: WebContents): void {
+  // Electron turns pinch zoom off; a two-finger pinch zooms both windows again.
+  // Never below 1: under it Chromium lays the page out smaller than the window,
+  // and clicks miss the panels drawn over it.
+  void contents.setVisualZoomLevelLimits(1, 2)
+
   contents.setWindowOpenHandler(({ url }) => {
     if (isSafeExternalUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }
