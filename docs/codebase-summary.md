@@ -343,6 +343,7 @@ transaction with the row recording it; the files in `src/main/db/migrations/` ar
 | 028 | `create_id`: the id a new event's create went out with, so a lost answer makes no second event |
 | 029 | `calendars.holiday_type`: a holiday subscription is found by its type, not by its name |
 | 036 | `events.alarm`, `event_exceptions.alarm`: the alarm the phone rings (JSON, `none`, or NULL while not read; on an exception, NULL is the series') |
+| 037 | Indexes for reading a range: single events by their end, series by being series |
 
 ## Test Coverage
 

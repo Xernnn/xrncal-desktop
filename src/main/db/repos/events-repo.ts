@@ -331,13 +331,20 @@ function lastStartMs(series: CalendarEvent): number | null {
  * query - the views and the reminder check every 30 seconds.
  */
 function seriesOverBefore(series: CalendarEvent, exceptions: readonly EventException[], fromMs: number): boolean {
-  const last = lastStartMs(series)
-  if (last === null) return false
-  const lengthMs = Math.min(Math.max(0, Date.parse(series.dtEndUtc) - Date.parse(series.dtStartUtc)), LOOK_BACK_MS)
-  if (last + lengthMs >= fromMs) return false
+  if (!ruleOverBefore(series, fromMs)) return false
+  const lengthMs = seriesLengthMs(series)
   return !exceptions.some(
     (ex) => !ex.isCancelled && ex.dtStartUtc !== undefined && Date.parse(ex.dtEndUtc ?? ex.dtStartUtc) + lengthMs >= fromMs
   )
+}
+
+const seriesLengthMs = (series: CalendarEvent): number =>
+  Math.min(Math.max(0, Date.parse(series.dtEndUtc) - Date.parse(series.dtStartUtc)), LOOK_BACK_MS)
+
+/** Whether the last date the rule itself gives ended before `fromMs`. */
+function ruleOverBefore(series: CalendarEvent, fromMs: number): boolean {
+  const last = lastStartMs(series)
+  return last !== null && last + seriesLengthMs(series) < fromMs
 }
 
 /** Calendars whose series have filled a query's share of dates (see
@@ -1416,7 +1423,7 @@ export class EventsRepo {
   }
 
   /** All exceptions for the given masters, grouped by master id. */
-  private getExceptionsForEvents(masterIds: string[]): Map<string, EventException[]> {
+  private getExceptionsForEvents(masterIds: string[], movedOnly = false): Map<string, EventException[]> {
     const byMaster = new Map<string, EventException[]>()
     if (masterIds.length === 0) return byMaster
 
@@ -1426,6 +1433,7 @@ export class EventsRepo {
         .prepare(
           `SELECT * FROM event_exceptions
            WHERE master_event_id IN (${placeholders})
+             ${movedOnly ? 'AND is_cancelled = 0 AND dtstart_utc IS NOT NULL' : ''}
            ORDER BY original_start_utc ASC`
         )
         .all<ExceptionRow>(...ids)
@@ -1477,24 +1485,28 @@ export class EventsRepo {
     // 1. Non-recurring events overlapping the range (includes materialized lunar instances)
     // 2. All RRULE masters for the calendars
     // 3. All lunar-recurring masters for the calendars
+    //
+    // A recurrence cannot produce an occurrence before its own DTSTART, so
+    // series starting after the window are skipped rather than loaded and
+    // expanded to nothing. (An UNTIL/COUNT bound lives inside the RRULE text
+    // and can't be filtered in SQL; ruleOverBefore handles that.)
+    //
+    // Each half has an index made for it (migration 037). The + keeps SQLite
+    // from going by calendar instead, which walks every event in it.
     const sql = `
-      SELECT * FROM events
-      WHERE calendar_id IN (${placeholders})
-        AND is_deleted = 0
-        AND (
-          (rrule IS NULL AND lunar_rule IS NULL AND dtstart_utc <= ? AND dtend_utc >= ?)
-          -- A recurrence cannot produce an occurrence before its own DTSTART, so
-          -- series starting after the window are skipped rather than loaded and
-          -- expanded to nothing. (An UNTIL/COUNT bound lives inside the RRULE
-          -- text and can't be filtered in SQL; expandOccurrences handles that.)
-          OR (rrule IS NOT NULL AND dtstart_utc <= ?)
-          OR (lunar_rule IS NOT NULL)
-        )
+      SELECT *, rowid AS made FROM events INDEXED BY idx_events_single_range
+      WHERE rrule IS NULL AND lunar_rule IS NULL AND is_deleted = 0
+        AND dtend_utc >= ? AND dtstart_utc <= ? AND +calendar_id IN (${placeholders})
+      UNION ALL
+      SELECT *, rowid AS made FROM events INDEXED BY idx_events_series
+      WHERE (rrule IS NOT NULL OR lunar_rule IS NOT NULL) AND is_deleted = 0
+        AND calendar_id IN (${placeholders}) AND (lunar_rule IS NOT NULL OR dtstart_utc <= ?)
+      ORDER BY calendar_id, dtstart_utc, dtend_utc, made
     `
 
     const rows = this.db
       .prepare(sql)
-      .all<EventRow>(...calendarIds, endUtc, startUtc, endUtc)
+      .all<EventRow>(startUtc, endUtc, ...calendarIds, ...calendarIds, endUtc)
 
     const occurrences: ExpandedOccurrence[] = []
 
@@ -1503,10 +1515,19 @@ export class EventsRepo {
     // hundred round trips for a view that may show a dozen occurrences - a plain
     // week query measured 201 prepared statements. Both are now loaded in one
     // query each and grouped in memory.
-    const seriesIds = rows
-      .filter((row) => row.rrule !== null || row.lunar_rule !== null)
-      .map((row) => row.id)
-    const exceptionsByMaster = this.getExceptionsForEvents(seriesIds)
+    const fromMs = Date.parse(startUtc)
+    const events = rows.map(mapRowToEvent)
+    // Most series are over, with years of changed dates behind them. Of those
+    // only a date moved into reach could still show; the rest are not loaded.
+    const over = new Set(events.filter((e) => e.rrule && !e.lunarRule && ruleOverBefore(e, fromMs)).map((e) => e.id))
+    const running = events.filter((e) => (e.rrule || e.lunarRule) && !over.has(e.id)).map((e) => e.id)
+    const exceptionsByMaster = this.getExceptionsForEvents(running)
+    const movedByMaster = this.getExceptionsForEvents([...over], true)
+    const inReach = events
+      .filter((e) => over.has(e.id) && !seriesOverBefore(e, movedByMaster.get(e.id) ?? [], fromMs))
+      .map((e) => e.id)
+    for (const [id, all] of this.getExceptionsForEvents(inReach)) exceptionsByMaster.set(id, all)
+    const shownAfterAll = new Set(inReach)
     const lunarIds = rows.filter((row) => row.lunar_rule !== null).map((row) => row.id)
     const coveredYearsByMaster = this.getMaterializedYearsFor(lunarIds)
     const noExceptions: EventException[] = []
@@ -1514,12 +1535,10 @@ export class EventsRepo {
     // full of costly rules can slow only itself - not freeze the app, and not
     // starve the user's own calendars of theirs.
     const budgets = new Map<string, ExpansionBudget>()
-    const fromMs = Date.parse(startUtc)
 
-    for (const row of rows) {
-      const event = mapRowToEvent(row)
+    for (const event of events) {
+      if (over.has(event.id) && !shownAfterAll.has(event.id)) continue
       const exceptions = exceptionsByMaster.get(event.id) ?? noExceptions
-      if (event.rrule && !event.lunarRule && seriesOverBefore(event, exceptions, fromMs)) continue
       if (event.lunarRule) {
         const coveredYears = coveredYearsByMaster.get(event.id) ?? new Set<number>()
         occurrences.push(
