@@ -6,7 +6,7 @@ import { EventsRepo } from '../db/repos/events-repo'
 import { SyncStateRepo } from '../db/repos/sync-state-repo'
 import { describeError, fetchWithTimeout, readTextWithin, ResponseTooLargeError } from '../sync/http'
 import { log } from '../log'
-import { MAX_ICS_SIZE_BYTES, parseIcsContent } from '../ics/parse-ics'
+import { MAX_ICS_SIZE_BYTES, parseForeignIcs, parseIcsContent } from '../ics/parse-ics'
 
 /**
  * Calendars subscribed to by URL: a published .ics feed - a school timetable,
@@ -88,7 +88,7 @@ function contentHash(ics: string): string {
 
 /** Replace a subscribed calendar's events with what the feed holds now. */
 function storeFeed(db: ISqliteDatabase, calendarId: string, ics: string): number {
-  const parsed = parseIcsContent(ics, calendarId)
+  const parsed = parseForeignIcs(ics, calendarId)
   const eventsRepo = new EventsRepo(db)
   let stored = 0
 

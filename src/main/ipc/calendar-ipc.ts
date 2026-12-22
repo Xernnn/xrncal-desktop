@@ -28,7 +28,7 @@ import { CalendarsRepo } from '../db/repos/calendars-repo'
 import { countCalendarEvents, removeCalendar } from '../db/repos/remove-calendar'
 import { EventsRepo, ReadOnlyCalendarError } from '../db/repos/events-repo'
 import { getDatabase } from '../db/database'
-import { parseIcsContent } from '../ics/parse-ics'
+import { parseForeignIcs } from '../ics/parse-ics'
 import { generateIcs } from '../ics/write-ics'
 import { getSyncWorker } from './auth-sync-ipc'
 import { takeOpenedFiles } from '../opened-ics-files'
@@ -392,7 +392,7 @@ export function registerCalendarIpcHandlers(): void {
           }
         }
 
-        const parsed = parseIcsContent(icsContent, targetCalendarId)
+        const parsed = parseForeignIcs(icsContent, targetCalendarId)
         let importedCount = 0
         let errorCount = 0
 

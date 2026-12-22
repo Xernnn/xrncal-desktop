@@ -245,6 +245,13 @@ export function unescapeTextEscapes(url: string): string {
   }
 }
 
+/** A file or feed someone else wrote: read without its alarms, which would ring on this user's phone. */
+export function parseForeignIcs(icsContent: string, calendarId: string): ReturnType<typeof parseIcsContent> {
+  const parsed = parseIcsContent(icsContent, calendarId)
+  for (const item of [...parsed.events, ...parsed.exceptions]) item.alarm = undefined
+  return parsed
+}
+
 /** COLOR (RFC 7986) may be a CSS colour name from another client; only the hex
  *  colours this app writes are kept. */
 function parseColor(vEvent: ICAL.Component): string | undefined {

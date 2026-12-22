@@ -5,7 +5,7 @@ import { closeDatabase, initDatabase, runMigrations } from '@main/db/database'
 import { CalendarsRepo } from '@main/db/repos/calendars-repo'
 import { EventsRepo } from '@main/db/repos/events-repo'
 import { generateIcs } from '@main/ics/write-ics'
-import { parseIcsContent } from '@main/ics/parse-ics'
+import { parseForeignIcs, parseIcsContent } from '@main/ics/parse-ics'
 import { mergeServerCopy } from '@main/ics/merge-ics'
 
 const calendar = { id: 'c', name: 'Work' } as Calendar
@@ -46,6 +46,12 @@ describe("an event's alarm in iCalendar", () => {
     expect(follows.exceptions[0].alarm).toEqual(hour)
     const own = parseIcsContent(generateIcs(calendar, [{ ...lecture, alarm: hour }], [{ ...moved, alarm: null }]), 'c')
     expect(own.exceptions[0].alarm).toBeNull()
+  })
+
+  it('is left out of a file or feed from someone else', () => {
+    const ics = generateIcs(calendar, [{ ...lecture, alarm: hour }], [{ ...moved, alarm: early }])
+    const { events, exceptions } = parseForeignIcs(ics, 'c')
+    expect([events[0].alarm, exceptions[0].alarm]).toEqual([undefined, undefined])
   })
 
   it("keeps the server's while it is not known here, and takes it off once it is none", () => {
