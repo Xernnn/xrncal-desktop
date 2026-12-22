@@ -64,7 +64,7 @@ describe('the self-updater', () => {
     const db = initDatabase(':memory:')
     if (checks !== undefined) new SettingsRepo(db).setSetting('checkForUpdates', checks)
     const { startAutoUpdates } = await import('../src/main/updater')
-    startAutoUpdates()
+    await startAutoUpdates()
   }
 
   it('asks GitHub nothing on a profile that never turned checks on', async () => {

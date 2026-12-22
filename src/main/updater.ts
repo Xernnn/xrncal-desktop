@@ -1,5 +1,4 @@
 import { app, Notification } from 'electron'
-import { autoUpdater } from 'electron-updater'
 import { getDatabase } from './db/database'
 import { SettingsRepo } from './db/repos/settings-repo'
 import { mt } from './i18n-main'
@@ -30,10 +29,12 @@ function checksEnabled(): boolean {
  * `checkForUpdates` setting, read again before every check - off until it is
  * turned on.
  */
-export function startAutoUpdates(): void {
+export async function startAutoUpdates(): Promise<void> {
   if (started || !app.isPackaged) return
   if (process.platform === 'linux' && !process.env.APPIMAGE) return
   started = true
+  // Loaded here, not with the app: it was a tenth of the wait for the window.
+  const { autoUpdater } = await import('electron-updater')
 
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
