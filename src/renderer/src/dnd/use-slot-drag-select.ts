@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DateTime } from 'luxon'
-import { minutesFromPointer } from './drop-target'
+import { snapMinutes } from './resize-math'
 import { formatClockTimeStr, type TimeFormatPref } from '@shared/time-format'
 import { useDisplayPreferences } from '../context/DisplayPreferencesContext'
 import { atClockMinutes } from '@shared/clock-minutes'
@@ -18,17 +18,31 @@ interface SlotDragPreview {
 interface DragState {
   day: DateTime
   dayKey: string
-  columnTop: number
+  /** Where the button went down, and where the pointer is: minutes of the day, not snapped. */
   anchorMinutes: number
   currentMinutes: number
   clientX: number
   clientY: number
 }
 
-/** Below this span, a drag reads as a plain click - the new event gets the default length. */
+/** Below this much movement, a drag reads as a plain click - the new event gets the default length. */
 const CLICK_THRESHOLD_MINUTES = 15
 
 const DAY_MINUTES = 24 * 60
+
+/**
+ * The minutes a gesture covers, from where the button went down and where the
+ * pointer is now. It starts in the row that was pressed - rounded to the nearest
+ * step, a press low in a row began the event below the mouse - and its other
+ * edge is the step nearest the pointer. Upwards, the pressed row stays in it.
+ * A press that hardly moved is a click: `lo` and `hi` are the same.
+ */
+export function draggedMinutes(anchor: number, current: number, step: number): { lo: number; hi: number } {
+  const row = Math.max(0, Math.min(DAY_MINUTES - step, Math.floor(anchor / step) * step))
+  if (Math.abs(current - anchor) < CLICK_THRESHOLD_MINUTES) return { lo: row, hi: row }
+  const edge = Math.max(0, Math.min(DAY_MINUTES, snapMinutes(current, step)))
+  return edge > row ? { lo: row, hi: edge } : { lo: edge, hi: row + step }
+}
 
 /**
  * What a finished gesture on `day`'s hour grid selects, from the earlier and
@@ -81,23 +95,21 @@ export function useSlotDragSelect(options: {
   const [preview, setPreview] = useState<SlotDragPreview | null>(null)
 
   const buildPreview = useCallback(
-    (drag: DragState): SlotDragPreview => {
-      const lo = Math.min(drag.anchorMinutes, drag.currentMinutes)
-      const hi = Math.max(drag.anchorMinutes, drag.currentMinutes)
-      // Before the pointer has moved, what a click here would make.
-      const shownHi = hi === lo ? lo + defaultEventMinutes : hi
+    (drag: DragState): SlotDragPreview | null => {
+      const { lo, hi } = draggedMinutes(drag.anchorMinutes, drag.currentMinutes, dragSnapMinutes)
+      // Nothing is drawn for a click: a box of the default length would shrink
+      // under the mouse as soon as it moved.
+      if (hi === lo) return null
       return {
         dayKey: drag.dayKey,
         topPos: (lo / 60) * hourHeight,
-        // The box stops at the foot of the day's column; the label still says
-        // when the event ends.
-        height: ((Math.min(shownHi, DAY_MINUTES) - lo) / 60) * hourHeight,
+        height: ((hi - lo) / 60) * hourHeight,
         clientX: drag.clientX,
         clientY: drag.clientY,
-        label: formatRangeLabel(lo, shownHi, timeFormat)
+        label: formatRangeLabel(lo, hi, timeFormat)
       }
     },
-    [hourHeight, timeFormat, defaultEventMinutes]
+    [hourHeight, timeFormat, dragSnapMinutes]
   )
 
   // The listeners of the drag in progress, taken down together when it ends
@@ -111,43 +123,50 @@ export function useSlotDragSelect(options: {
       // Don't hijack drags/clicks that started on an existing event card.
       if ((e.target as HTMLElement).closest('.gc-event')) return
 
-      const rect = e.currentTarget.getBoundingClientRect()
-      const minutes = minutesFromPointer(e.clientY, rect.top, hourHeight, dragSnapMinutes)
+      // Read at every move: the hours can be scrolled with the button held.
+      const column = e.currentTarget
+      const minutesAt = (clientY: number): number =>
+        ((clientY - column.getBoundingClientRect().top) / hourHeight) * 60
+      const minutes = minutesAt(e.clientY)
       const drag: DragState = {
         day,
         dayKey,
-        columnTop: rect.top,
         anchorMinutes: minutes,
         currentMinutes: minutes,
         clientX: e.clientX,
         clientY: e.clientY
       }
-      setPreview(buildPreview(drag))
 
       listeners.current?.abort()
       const controller = new AbortController()
       listeners.current = controller
 
-      const onMove = (ev: MouseEvent): void => {
-        // The moving edge may reach midnight; the anchor below may not.
-        drag.currentMinutes = minutesFromPointer(ev.clientY, drag.columnTop, hourHeight, dragSnapMinutes, true)
-        drag.clientX = ev.clientX
-        drag.clientY = ev.clientY
+      const follow = (): void => {
+        drag.currentMinutes = minutesAt(drag.clientY)
         setPreview(buildPreview(drag))
       }
 
-      const onUp = (): void => {
+      const onMove = (ev: MouseEvent): void => {
+        drag.clientX = ev.clientX
+        drag.clientY = ev.clientY
+        follow()
+      }
+
+      const onUp = (ev: MouseEvent): void => {
+        // The release can be further on than the last move.
+        onMove(ev)
         controller.abort()
         setPreview(null)
 
-        const lo = Math.min(drag.anchorMinutes, drag.currentMinutes)
-        const hi = Math.max(drag.anchorMinutes, drag.currentMinutes)
+        const { lo, hi } = draggedMinutes(drag.anchorMinutes, drag.currentMinutes, dragSnapMinutes)
         const { start, end } = slotRange(drag.day, lo, hi, defaultEventMinutes)
         onComplete(start, end, { clientX: drag.clientX })
       }
 
       window.addEventListener('mousemove', onMove, { signal: controller.signal })
       window.addEventListener('mouseup', onUp, { signal: controller.signal })
+      // Scrolled under a still pointer. Scrolls don't bubble, so it is caught on the way down.
+      window.addEventListener('scroll', follow, { signal: controller.signal, capture: true, passive: true })
     },
     [hourHeight, dragSnapMinutes, defaultEventMinutes, buildPreview, onComplete]
   )
