@@ -308,6 +308,7 @@ ${refs.join('\n')}
         icsContent = mergeServerCopy(generated, serverCopy.ics, {
           tzid: event.tzid,
           reminders: event.reminders,
+          alarmKnown: event.alarm !== undefined,
           keepAttendees: serverCopy.keepAttendees
         })
       } catch {

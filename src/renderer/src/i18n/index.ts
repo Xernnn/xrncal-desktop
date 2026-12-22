@@ -146,6 +146,14 @@ export const resources = {
         action: 'Undo',
         failed: 'Could not undo that'
       },
+      alarm: {
+        label: 'Alarm',
+        none: 'No alarm',
+        hoursMinutes: '{{hours}} h {{minutes}} min before',
+        phone: 'Phone',
+        watch: 'Watch',
+        both: 'Phone and watch'
+      },
       reminders: {
         label: 'Reminders',
         add: 'Add reminder',
@@ -846,6 +854,14 @@ export const resources = {
         deleted: 'Đã xoá sự kiện',
         action: 'Hoàn tác',
         failed: 'Không hoàn tác được'
+      },
+      alarm: {
+        label: 'Báo thức',
+        none: 'Không báo thức',
+        hoursMinutes: 'Trước {{hours}} giờ {{minutes}} phút',
+        phone: 'Điện thoại',
+        watch: 'Đồng hồ',
+        both: 'Điện thoại và đồng hồ'
       },
       reminders: {
         label: 'Nhắc nhở',

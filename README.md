@@ -249,6 +249,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - Five views: Day, Week, Month, Year, List — each shows one period per page; Year fits all twelve months on screen, tints each day with its events' colours and moves a year at a time
 - Week can also be a work week (Monday to Friday) or 4 or 3 days from the date shown, picked in the view menu and kept
 - Click an empty slot or an event for the full editor, or Create in the header; right-click an event to edit, duplicate or delete it, or a day to start an event there
+- A sideways two-finger swipe pulls Day, Week or Month along under your fingers, the next one beside it, and the arrows, keys and Today slide the same way
 - Drag and drop, edge resize, drag-select a range
 - Snap step of 15 / 30 / 60 minutes, and a separate step for the editor's time lists
 - A new event is as long as you set it to be (15 minutes to 2 hours) when you click a slot, right-click or press Create; a dragged range keeps its own length
@@ -300,6 +301,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - Keeps running in the tray when the window is closed, and can start when you sign in, so reminders always ring (Ctrl+Q quits)
 - Always-on-top mini window from the tray
 - Reminders per event (all-day ones too), from every calendar whether shown or hidden, with a Join button and a one-click snooze by the length set in Settings (5 min to an hour, 10 as on the phone); snoozes and the cards on screen survive a restart
+- An alarm on an event in a CalDAV calendar, which rings until it is stopped, on the phone (through xrncal for Android), a watch or both; one date of a series can have its own
 - Light / dark / system theme, an accent colour, and a wallpaper (four ship with the app, or your own picture) with blur and darkness
 - Search that ignores accents ("hop" finds "họp"), title suggestions from your own history
 - The Location field offers the places you have used before as you type, accents optional ("ca phe" finds "Cà phê")

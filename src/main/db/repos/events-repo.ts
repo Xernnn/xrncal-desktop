@@ -21,6 +21,7 @@ import type {
 import { calendarMoveBlock, invitationSelf } from '@shared/event-model'
 import type { TitleSample } from '@shared/title-suggestions'
 import type { LocationSample } from '@shared/location-suggestions'
+import { alarmsEqual, parseAlarmColumn, serializeAlarm, type EventAlarm } from '@shared/event-alarm'
 import { parseRemindersJson, serializeReminders, type EventReminder } from '@shared/reminders'
 import { resolveLunarOccurrence } from '@shared/lunar-vietnam'
 import { expandOccurrences } from '@shared/expand-occurrences'
@@ -78,6 +79,8 @@ export interface EventRow {
   color: string | null
   meeting_url: string | null
   reminders: string | null
+  /** JSON, 'none', or NULL while not known (event-alarm.ts). */
+  alarm: string | null
   etag: string | null
   dirty: number
   has_conflict: number
@@ -132,6 +135,8 @@ interface ExceptionRow {
   tzid: string | null
   all_day: number | null
   color: string | null
+  /** NULL: the series'. */
+  alarm: string | null
   dirty: number
   etag: string | null
   provider_instance_id: string | null
@@ -175,6 +180,7 @@ function mapRowToEvent(row: EventRow): CalendarEvent {
     color: row.color || undefined,
     meetingUrl: row.meeting_url || undefined,
     reminders: parseRemindersJson(row.reminders),
+    alarm: parseAlarmColumn(row.alarm),
     etag: row.etag || undefined,
     dirty: row.dirty === 1,
     hasConflict: row.has_conflict === 1,
@@ -200,6 +206,7 @@ function mapRowToException(row: ExceptionRow): EventException {
     // NULL means "inherit the master's all-day flag".
     allDay: row.all_day === null ? undefined : row.all_day === 1,
     color: row.color || undefined,
+    alarm: parseAlarmColumn(row.alarm),
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }
@@ -354,6 +361,11 @@ function guestListKey(attendees: readonly Attendee[] | undefined): string {
       .map((a) => [a.email.toLowerCase(), a.role ?? '', a.responseStatus ?? 'needsAction', a.displayName ?? ''])
       .sort((x, y) => x[0].localeCompare(y[0]))
   )
+}
+
+/** A date's own alarm as stored: NULL where it is the series', which it then follows. */
+export function ownAlarmOfSeries(own: EventAlarm | null | undefined, series: EventAlarm | null | undefined): string | null {
+  return own === undefined || alarmsEqual(own, series) ? null : serializeAlarm(own)
 }
 
 export class EventsRepo {
@@ -556,8 +568,8 @@ export class EventsRepo {
           id, calendar_id, uid, title, notes, location,
           dtstart_utc, dtend_utc, tzid, all_day, rrule, exdate,
           lunar_rule, lunar_source_event_id,
-          color, meeting_url, reminders, dirty, is_deleted, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          color, meeting_url, reminders, alarm, dirty, is_deleted, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -577,6 +589,7 @@ export class EventsRepo {
         input.color || null,
         input.meetingUrl || null,
         serializeReminders(input.reminders),
+        serializeAlarm(input.alarm),
         dirty,
         isDeleted,
         now,
@@ -657,6 +670,7 @@ export class EventsRepo {
     const color = input.color !== undefined ? input.color : (existing.color || null)
     const meetingUrl = input.meetingUrl !== undefined ? input.meetingUrl : (existing.meetingUrl || null)
     const reminders = serializeReminders(input.reminders !== undefined ? input.reminders : existing.reminders)
+    const alarm = serializeAlarm(input.alarm !== undefined ? input.alarm : existing.alarm)
     const isDeleted = (input.isDeleted !== undefined ? input.isDeleted : existing.isDeleted) ? 1 : 0
 
     this.db.transaction(() => {
@@ -666,7 +680,7 @@ export class EventsRepo {
             calendar_id = ?,
             title = ?, notes = ?, location = ?, dtstart_utc = ?, dtend_utc = ?,
             tzid = ?, all_day = ?, rrule = ?, exdate = ?, lunar_rule = ?, color = ?,
-            meeting_url = ?, reminders = ?, dirty = 1, is_deleted = ?, updated_at = ?
+            meeting_url = ?, reminders = ?, alarm = ?, dirty = 1, is_deleted = ?, updated_at = ?
            WHERE id = ?`
         )
         .run(
@@ -684,6 +698,7 @@ export class EventsRepo {
           color,
           meetingUrl,
           reminders,
+          alarm,
           isDeleted,
           now,
           id
@@ -745,7 +760,8 @@ export class EventsRepo {
             : ex.dtEndUtc,
         tzid: ex.tzid,
         allDay: ex.allDay,
-        color: ex.color
+        color: ex.color,
+        alarm: ex.alarm
       })
     }
   }
@@ -810,6 +826,7 @@ export class EventsRepo {
       color: src.color,
       meetingUrl: src.meetingUrl,
       reminders: src.reminders ?? null,
+      alarm: src.alarm,
       attendees: invitationSelf(src.attendees)
         ? undefined
         : src.attendees?.map((a) => ({ ...a, isSelf: false }))
@@ -826,7 +843,8 @@ export class EventsRepo {
         dtEndUtc: ex.dtEndUtc,
         tzid: ex.tzid,
         allDay: ex.allDay,
-        color: ex.color
+        color: ex.color,
+        alarm: ex.alarm
       })
     }
     return this.getEventById(created.id)!.event
@@ -931,13 +949,14 @@ export class EventsRepo {
     const notes = ownOfSeries(exception.notes, series.notes)
     const location = ownOfSeries(exception.location, series.location)
     const color = ownColorOfSeries(exception.color, series.color)
+    const alarm = ownAlarmOfSeries(exception.alarm, series.alarm)
 
     if (existing) {
       this.db
         .prepare(
           `UPDATE event_exceptions SET
             is_cancelled = ?, title = ?, notes = ?, location = ?,
-            dtstart_utc = ?, dtend_utc = ?, tzid = ?, all_day = ?, color = ?, updated_at = ?,
+            dtstart_utc = ?, dtend_utc = ?, tzid = ?, all_day = ?, color = ?, alarm = ?, updated_at = ?,
             dirty = 1
            WHERE id = ?`
         )
@@ -951,6 +970,7 @@ export class EventsRepo {
           exception.tzid || null,
           exception.allDay === undefined ? null : exception.allDay ? 1 : 0,
           color || null,
+          alarm,
           now,
           id
         )
@@ -959,9 +979,9 @@ export class EventsRepo {
         .prepare(
           `INSERT INTO event_exceptions (
             id, master_event_id, original_start_utc, is_cancelled,
-            title, notes, location, dtstart_utc, dtend_utc, tzid, all_day, color,
+            title, notes, location, dtstart_utc, dtend_utc, tzid, all_day, color, alarm,
             created_at, updated_at, dirty
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
         )
         .run(
           id,
@@ -976,6 +996,7 @@ export class EventsRepo {
           exception.tzid || null,
           exception.allDay === undefined ? null : exception.allDay ? 1 : 0,
           color || null,
+          alarm,
           now,
           now
         )
@@ -1811,14 +1832,15 @@ export class EventsRepo {
     const color = input.bare ? null : existing.event.color || null
     const meetingUrl = input.bare ? null : existing.event.meetingUrl || null
     const reminders = input.bare ? null : serializeReminders(existing.event.reminders)
+    const alarm = input.bare ? null : serializeAlarm(existing.event.alarm)
 
     this.db
       .prepare(
         `INSERT INTO events (
           id, calendar_id, uid, title, notes, location,
           dtstart_utc, dtend_utc, tzid, all_day, rrule, exdate,
-          color, meeting_url, reminders, dirty, is_deleted, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`
+          color, meeting_url, reminders, alarm, dirty, is_deleted, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`
       )
       .run(
         newId,
@@ -1836,6 +1858,7 @@ export class EventsRepo {
         color,
         meetingUrl,
         reminders,
+        alarm,
         now,
         now
       )
@@ -1889,6 +1912,7 @@ export class EventsRepo {
           color: update.color ?? own?.color ?? master.event.color,
           meetingUrl: update.meetingUrl ?? master.event.meetingUrl,
           reminders: update.reminders !== undefined ? update.reminders : master.event.reminders,
+          alarm: [update.alarm, own?.alarm, master.event.alarm].find((a) => a !== undefined),
           // Its guests go with it, as with the rest of a series split off below.
           attendees: (update.attendees ?? master.event.attendees)?.map((a) => ({ ...a }))
         })
@@ -1944,7 +1968,9 @@ export class EventsRepo {
         // vice versa) changes only that occurrence's all-day-ness.
         allDay: update.allDay ?? own?.allDay,
         // '' takes the occurrence's own colour off.
-        color: update.color !== undefined ? update.color || undefined : own?.color
+        color: update.color !== undefined ? update.color || undefined : own?.color,
+        // Kept per date, as on the phone: an early start on one morning rings on that one.
+        alarm: update.alarm !== undefined ? update.alarm : own?.alarm
       })
       return true
     }
@@ -2009,6 +2035,7 @@ export class EventsRepo {
           meetingUrl: input.updateInput.meetingUrl ?? master.event.meetingUrl,
           reminders:
             input.updateInput.reminders !== undefined ? input.updateInput.reminders : master.event.reminders,
+          alarm: input.updateInput.alarm !== undefined ? input.updateInput.alarm : master.event.alarm,
           // The rest of the series is a new event, so its guests go with it -
           // otherwise they are uninvited from every remaining date. Not on
           // someone else's invitation: that would make a copy with this account

@@ -2,6 +2,7 @@ import ICAL from 'ical.js'
 import { exclusiveEndToInclusive } from '@shared/all-day'
 import { DateTime, IANAZone } from 'luxon'
 import type { Attendee, AttendeeResponseStatus, CreateEventInput, EventException } from '@shared/event-model'
+import { ALARM_PROPERTY, asEventAlarm, type EventAlarm } from '@shared/event-alarm'
 import { normalizeReminders, type EventReminder } from '@shared/reminders'
 
 export const MAX_ICS_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB cap
@@ -12,6 +13,7 @@ type ParsedOccurrence = Omit<EventException, 'id' | 'createdAt' | 'updatedAt'> &
   masterUid?: string
   attendees?: Attendee[]
   reminders?: EventReminder[]
+  alarm?: EventAlarm | null
   meetingUrl?: string
 }
 
@@ -144,6 +146,18 @@ export function alarmAsReminder(alarm: ICAL.Component): EventReminder | null {
   const action = String(alarm.getFirstPropertyValue('action') || '').toUpperCase()
   const minutesBefore = Math.round(-seconds / 60)
   return action === 'EMAIL' ? { minutesBefore, method: 'email' } : { minutesBefore }
+}
+
+/** The alarm the phone's clock app rings, or null for none (or one that can't be read). */
+function parseOwnAlarm(vEvent: ICAL.Component): EventAlarm | null {
+  const prop = vEvent.getFirstProperty(ALARM_PROPERTY.toLowerCase())
+  if (!prop) return null
+  try {
+    const seconds = ICAL.Duration.fromString(String(prop.getFirstValue()).trim()).toSeconds()
+    return asEventAlarm({ minutesBefore: -seconds / 60 || 0, place: String(prop.getParameter('x-rings') ?? '').toLowerCase() })
+  } catch {
+    return null
+  }
 }
 
 const PARTSTAT: Record<string, AttendeeResponseStatus> = {
@@ -309,6 +323,7 @@ export function parseIcsContent(icsContent: string, targetCalendarId: string): P
           allDay: startInfo?.allDay,
           attendees: parseAttendees(vEvent),
           reminders: parseAlarms(vEvent),
+          alarm: parseOwnAlarm(vEvent),
           meetingUrl: urlOf(vEvent)
         })
         continue
@@ -357,6 +372,7 @@ export function parseIcsContent(icsContent: string, targetCalendarId: string): P
         meetingUrl: urlOf(vEvent),
         color: parseColor(vEvent),
         reminders: parseAlarms(vEvent),
+        alarm: parseOwnAlarm(vEvent),
         attendees: parseAttendees(vEvent)
       })
     } catch {

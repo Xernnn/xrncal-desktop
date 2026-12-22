@@ -1,5 +1,6 @@
 import ICAL from 'ical.js'
 import type { AttendeeResponseStatus } from '@shared/event-model'
+import { ALARM_PROPERTY } from '@shared/event-alarm'
 import { normalizeReminders, type EventReminder } from '@shared/reminders'
 import { seriesEndMs } from '@shared/series-update'
 import { alarmAsReminder, hasNoRules, unreadZoneInstant } from './parse-ics'
@@ -24,6 +25,8 @@ export interface ServerCopyOptions {
   tzid?: string
   /** The reminders the generated copy was written from. */
   reminders?: readonly EventReminder[]
+  /** The alarm is known here, so the generated copy decides it - none included. Else the server's stays. */
+  alarmKnown?: boolean
   /** The guest list was never read here and so was not sent: the server's stays. */
   keepAttendees?: boolean
 }
@@ -210,6 +213,7 @@ function carryOver(ev: ICAL.Component, src: ICAL.Component, options: ServerCopyO
   const decided = new Set(ev.getAllProperties().map((p) => p.name))
   for (const prop of src.getAllProperties()) {
     if (OWNED.has(prop.name) || decided.has(prop.name)) continue
+    if (options.alarmKnown && prop.name === ALARM_PROPERTY.toLowerCase()) continue
     const tiedTo = TIED[prop.name]
     if (tiedTo && textOf(ev, tiedTo) !== textOf(src, tiedTo)) continue
     ev.addProperty(cloneProperty(prop))

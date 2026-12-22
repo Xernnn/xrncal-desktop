@@ -7,12 +7,13 @@ import { describeError } from './http'
 import { parseIcsContent } from '../ics/parse-ics'
 import { answerOccurrences } from '../ics/merge-ics'
 import { AccountsRepo } from '../db/repos/accounts-repo'
-import { EventsRepo, type EventRow } from '../db/repos/events-repo'
+import { EventsRepo, ownAlarmOfSeries, type EventRow } from '../db/repos/events-repo'
 import { CalendarsRepo } from '../db/repos/calendars-repo'
 import { SyncStateRepo } from '../db/repos/sync-state-repo'
 import { removeCalendar } from '../db/repos/remove-calendar'
 import type { Attendee, AttendeeResponseStatus, SyncResult } from '@shared/event-model'
 import { markSelfAttendee } from '@shared/event-model'
+import { parseAlarmColumn, serializeAlarm } from '@shared/event-alarm'
 import { mergePulledReminders, parseRemindersJson, serializeReminders } from '@shared/reminders'
 import { ownOfSeries } from '@shared/series-update'
 
@@ -306,8 +307,8 @@ export class CalDavSyncEngine {
                 `INSERT INTO events (
                   id, provider_event_id, calendar_id, uid, title, notes, location,
                   dtstart_utc, dtend_utc, tzid, all_day, rrule, exdate, color,
-                  meeting_url, reminders, etag, dirty, is_deleted, attendees_synced, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?, ?)
+                  meeting_url, reminders, alarm, etag, dirty, is_deleted, attendees_synced, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                   provider_event_id = excluded.provider_event_id,
                   uid = excluded.uid,
@@ -323,6 +324,7 @@ export class CalDavSyncEngine {
                   color = excluded.color,
                   meeting_url = excluded.meeting_url,
                   reminders = excluded.reminders,
+                  alarm = excluded.alarm,
                   etag = excluded.etag,
                   dirty = 0,
                   is_deleted = 0,
@@ -347,6 +349,7 @@ export class CalDavSyncEngine {
                 evt.color || null,
                 evt.meetingUrl || null,
                 serializeReminders(reminders),
+                serializeAlarm(evt.alarm),
                 item.etag || null,
                 now,
                 now
@@ -499,9 +502,9 @@ export class CalDavSyncEngine {
         .prepare(
           `INSERT INTO events (
             id, provider_event_id, recurrence_id, calendar_id, uid, title, notes, location,
-            dtstart_utc, dtend_utc, tzid, all_day, meeting_url, reminders, etag,
+            dtstart_utc, dtend_utc, tzid, all_day, meeting_url, reminders, alarm, etag,
             dirty, is_deleted, attendees_synced, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?, ?)
           ON CONFLICT(id) DO UPDATE SET
             uid = excluded.uid,
             title = excluded.title,
@@ -513,6 +516,7 @@ export class CalDavSyncEngine {
             all_day = excluded.all_day,
             meeting_url = excluded.meeting_url,
             reminders = excluded.reminders,
+            alarm = excluded.alarm,
             etag = excluded.etag,
             dirty = 0,
             is_deleted = 0,
@@ -535,6 +539,7 @@ export class CalDavSyncEngine {
           occ.allDay ? 1 : 0,
           occ.meetingUrl || null,
           serializeReminders(reminders),
+          serializeAlarm(occ.alarm),
           item.etag || null,
           now,
           now
@@ -599,9 +604,9 @@ export class CalDavSyncEngine {
         .prepare(
           `INSERT INTO event_exceptions (
             id, master_event_id, original_start_utc, is_cancelled,
-            title, notes, location, dtstart_utc, dtend_utc, tzid, all_day, color,
+            title, notes, location, dtstart_utc, dtend_utc, tzid, all_day, color, alarm,
             created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(master_event_id, original_start_utc) DO UPDATE SET
             is_cancelled = excluded.is_cancelled,
             title = excluded.title,
@@ -612,6 +617,7 @@ export class CalDavSyncEngine {
             tzid = excluded.tzid,
             all_day = excluded.all_day,
             color = excluded.color,
+            alarm = excluded.alarm,
             updated_at = excluded.updated_at
           WHERE event_exceptions.dirty = 0`
         )
@@ -628,6 +634,7 @@ export class CalDavSyncEngine {
           exc.tzid || null,
           exc.allDay === undefined ? null : exc.allDay ? 1 : 0,
           exc.color || null,
+          exc.isCancelled ? null : ownAlarmOfSeries(exc.alarm, series?.alarm),
           now,
           now
         )
@@ -772,6 +779,7 @@ export class CalDavSyncEngine {
               color: row.color ?? undefined,
               meetingUrl: row.meeting_url ?? undefined,
               reminders: parseRemindersJson(row.reminders),
+              alarm: parseAlarmColumn(row.alarm),
               // An unknown guest list is not sent; the server's copy keeps its
               // guests when there is one, and without it the PUT has none.
               attendees: sendsGuests
