@@ -2,10 +2,9 @@
  * Turning a wheel or two-finger scroll gesture into a step through the
  * calendar. The dominant axis decides direction; positive movement advances.
  *
- * Month and Year navigate from anywhere on the page. Day accepts horizontal
- * movement anywhere and vertical movement only from the header band. Week
- * navigates horizontally only, leaving vertical movement to the time and
- * all-day scrollers. So "did this gesture mean navigate?" has enough rules in
+ * A sideways swipe is the page's to follow (`SwipePager`, swipe-gesture.ts)
+ * and does not get here. Up and down, Month and Year navigate from anywhere on
+ * the page, Day from its header band only, and Week not at all. So "did this gesture mean navigate?" has enough rules in
  * it to be worth answering away from React. Pure on purpose: the hook owns the
  * DOM and the timestamps, this owns the decision.
  */
@@ -32,13 +31,6 @@ interface WheelNavigationInput {
   /** Horizontal touchpad movement; omitted by older callers. */
   deltaX?: number
   deltaY: number
-  /** Only horizontal movement navigates; vertical movement is left to a scroller. */
-  horizontalOnly?: boolean
-  /** Accumulated horizontal/vertical deltas for a Week gesture in progress. */
-  pendingDeltaX?: number
-  pendingDeltaY?: number
-  /** Prevent another navigation step until the active gesture settles. */
-  gestureLocked?: boolean
   /** `Date.now()` at the event. */
   now: number
   /** When the last wheel event of any kind arrived. */
@@ -57,9 +49,6 @@ interface WheelNavigationOutcome {
   step: -1 | 0 | 1
   /** The gesture clock to carry into the next event. */
   lastWheelAt: number
-  pendingDeltaX: number
-  pendingDeltaY: number
-  gestureLocked: boolean
 }
 
 /** Whether the scroller can still absorb a scroll in this direction. */
@@ -73,56 +62,28 @@ function canScrollFurther(m: ScrollerMetrics, deltaY: number): boolean {
 export function wheelNavigation({
   deltaX = 0,
   deltaY,
-  horizontalOnly = false,
-  pendingDeltaX = 0,
-  pendingDeltaY = 0,
-  gestureLocked = false,
   now,
   lastWheelAt,
   scroller = null
 }: WheelNavigationInput): WheelNavigationOutcome {
-  if (horizontalOnly) {
-    // Trackpads often send several small horizontal wheel packets, and a
-    // horizontal swipe can carry vertical noise. Decide from the accumulated
-    // gesture instead of requiring one packet to win the axis comparison.
-    const gestureEnded = now - lastWheelAt >= WHEEL_GESTURE_GAP_MS
-    const currentX = gestureEnded ? 0 : pendingDeltaX
-    const currentY = gestureEnded ? 0 : pendingDeltaY
-    const locked = gestureEnded ? false : gestureLocked
-    if (locked) {
-      return { step: 0, lastWheelAt: now, pendingDeltaX: 0, pendingDeltaY: 0, gestureLocked: true }
-    }
-
-    const accumulatedX = currentX + deltaX
-    const accumulatedY = currentY + deltaY
-    const isHorizontal = Math.abs(accumulatedX) >= WHEEL_DELTA_THRESHOLD && Math.abs(accumulatedX) > Math.abs(accumulatedY)
-    return {
-      step: isHorizontal ? (accumulatedX > 0 ? 1 : -1) : 0,
-      lastWheelAt: now,
-      pendingDeltaX: isHorizontal ? 0 : accumulatedX,
-      pendingDeltaY: isHorizontal ? 0 : accumulatedY,
-      gestureLocked: isHorizontal
-    }
-  }
-
   const horizontal = Math.abs(deltaX) > Math.abs(deltaY)
   const delta = horizontal ? deltaX : deltaY
 
   // Left out of the gesture clock entirely: a stray sub-threshold event should
   // neither arm a step nor keep one suppressed.
   if (Math.abs(delta) < WHEEL_DELTA_THRESHOLD) {
-    return { step: 0, lastWheelAt, pendingDeltaX: 0, pendingDeltaY: 0, gestureLocked: false }
+    return { step: 0, lastWheelAt }
   }
 
   // Every event above the threshold counts as part of the gesture, including
   // the ones the scroller consumes. Reaching the end of the all-day strip and
   // stepping the week on the same flick is the alternative, and it overshoots.
   if (!horizontal && scroller && canScrollFurther(scroller, deltaY)) {
-    return { step: 0, lastWheelAt: now, pendingDeltaX: 0, pendingDeltaY: 0, gestureLocked: false }
+    return { step: 0, lastWheelAt: now }
   }
   if (now - lastWheelAt < WHEEL_GESTURE_GAP_MS) {
-    return { step: 0, lastWheelAt: now, pendingDeltaX: 0, pendingDeltaY: 0, gestureLocked: false }
+    return { step: 0, lastWheelAt: now }
   }
 
-  return { step: delta > 0 ? 1 : -1, lastWheelAt: now, pendingDeltaX: 0, pendingDeltaY: 0, gestureLocked: false }
+  return { step: delta > 0 ? 1 : -1, lastWheelAt: now }
 }

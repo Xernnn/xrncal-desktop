@@ -42,6 +42,7 @@ import {
 import { TitleSuggestInput } from './TitleSuggestInput'
 import { LocationSuggestInput } from './LocationSuggestInput'
 import { EmojiPicker } from './EmojiPicker'
+import type { EventEditorDraftPreview } from './draft-preview'
 import AlarmField from './AlarmField'
 import { ReminderListField } from './ReminderListField'
 import { useDisplayPreferences } from '../context/DisplayPreferencesContext'
@@ -78,36 +79,6 @@ export interface EventEditorInitialData {
   /** A new event started from a template (the Create menu): its title,
    *  calendar, colour, place, reminders and length, on initialStart's day. */
   template?: EventTemplate
-}
-
-/** Live snapshot of a not-yet-saved new event, so the calendar behind the dialog can
- *  paint a preview at the exact slot/color the form currently holds. No title:
- *  the preview draws none, and carrying it re-rendered the whole calendar behind
- *  the editor on every keystroke typed into it. */
-export interface EventEditorDraftPreview {
-  start: DateTime
-  end: DateTime
-  allDay: boolean
-  color: string
-}
-
-/**
- * The preview to draw next: the one already drawn while what it shows is the
- * same, so a form change that moves nothing on the grid (a title, notes, a
- * guest) leaves the calendar behind the editor alone - React skips a state
- * update to the same object.
- */
-export function keepDraftPreview(
-  drawn: EventEditorDraftPreview | null,
-  next: EventEditorDraftPreview | null
-): EventEditorDraftPreview | null {
-  if (!drawn || !next) return next ?? null
-  const same =
-    drawn.allDay === next.allDay &&
-    drawn.color === next.color &&
-    drawn.start.toMillis() === next.start.toMillis() &&
-    drawn.end.toMillis() === next.end.toMillis()
-  return same ? drawn : next
 }
 
 /** Mounted only while open, and anew for each opening (App keys it), so the

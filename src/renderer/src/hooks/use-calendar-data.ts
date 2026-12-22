@@ -9,6 +9,8 @@ export interface CalendarData {
   accounts: CalendarAccount[]
   /** What the visible calendars have in the range, each with its colour resolved. */
   occurrences: ExpandedOccurrence[]
+  /** What was read for a page beside the one shown; none while it has not been. */
+  occurrencesIn: (range: TimeRange) => ExpandedOccurrence[]
   conflicts: SyncConflict[]
   /** Read everything again. Later calls win over earlier ones still in flight. */
   reload: () => Promise<void>
@@ -84,48 +86,110 @@ export function occurrencesAfterRead(
   return shown.rangeKey === rangeKey ? shown.occurrences : []
 }
 
+export interface TimeRange {
+  startUtc: string
+  endUtc: string
+}
+
+export const rangeKeyOf = (range: TimeRange): string => `${range.startUtc}/${range.endUtc}`
+
+/** `next`, or `shown` itself when it says the same: a page turned or a sync
+ *  that changed nothing then re-renders nothing. */
+export function keepIfSame<T>(shown: T, next: T): T {
+  return JSON.stringify(shown) === JSON.stringify(next) ? shown : next
+}
+
+/** How long after a page is read its neighbours are: past the slide that brought it in. */
+const READ_AHEAD_MS = 350
+
+const NO_OCCURRENCES: ExpandedOccurrence[] = []
+type Pages = ReadonlyMap<string, ExpandedOccurrence[]>
+const NO_NEIGHBOURS: readonly TimeRange[] = []
+
 /**
  * The calendars, accounts and occurrences on screen, kept current: read when
  * the range moves and whenever a sync changes rows. `enabled` holds the first
  * read back until the settings are in, which decide the range.
+ *
+ * `neighbours` are the pages beside this one, read ahead so that a page turned
+ * has its events on it from the first frame; `occurrencesIn` gives them. A page
+ * read ahead is still read again once it is the one shown.
  */
-export function useCalendarData(range: { startUtc: string; endUtc: string }, enabled: boolean): CalendarData {
+export function useCalendarData(
+  range: TimeRange,
+  enabled: boolean,
+  neighbours: readonly TimeRange[] = NO_NEIGHBOURS
+): CalendarData {
   const { t } = useTranslation()
   const [calendars, setCalendars] = useState<Calendar[]>([])
   const [accounts, setAccounts] = useState<CalendarAccount[]>([])
-  const [occurrences, setOccurrences] = useState<ExpandedOccurrence[]>([])
+  const [pages, setPages] = useState<Pages>(() => new Map())
   const [conflicts, setConflicts] = useState<SyncConflict[]>([])
   // Paging quickly starts reads that can finish out of order; only the latest
   // may write, or last week's events could land on this week.
   const latestRead = useRef(0)
-  // The range the occurrences on screen were read for.
-  const shownRange = useRef('')
-  const occurrencesShown = useRef<ExpandedOccurrence[]>([])
+  const rangeKey = rangeKeyOf(range)
+
+  // Until a page never seen before is read, what was on screen stays: a view
+  // changed for one inside the same dates does not blink.
+  const here = pages.get(rangeKey)
+  const [shown, setShown] = useState<{ occurrences: ExpandedOccurrence[]; rangeKey: string }>({ occurrences: [], rangeKey: '' })
+  if (here && (shown.occurrences !== here || shown.rangeKey !== rangeKey)) setShown({ occurrences: here, rangeKey })
+  const occurrences = here ?? shown.occurrences
+  const shownRef = useRef(shown)
+  const neighboursRef = useRef(neighbours)
+  useEffect(() => {
+    shownRef.current = shown
+    neighboursRef.current = neighbours
+  })
+  const aheadTimer = useRef<number | undefined>(undefined)
 
   const reload = useCallback((): Promise<void> => {
     const read = ++latestRead.current
-    const rangeKey = `${range.startUtc}/${range.endUtc}`
+    window.clearTimeout(aheadTimer.current)
+
+    const readAhead = async (cals: Calendar[]): Promise<void> => {
+      for (const beside of neighboursRef.current) {
+        const found = await readVisibleOccurrences(cals, beside.startUtc, beside.endUtc).catch(() => null)
+        if (read !== latestRead.current) return
+        if (!found) continue
+        const key = rangeKeyOf(beside)
+        setPages((prev) => {
+          const kept = keepIfSame(prev.get(key), found)
+          return kept === prev.get(key) ? prev : new Map(prev).set(key, found)
+        })
+      }
+    }
+
     return readCalendarData(range.startUtc, range.endUtc).then((found) => {
       if (read !== latestRead.current) return
-      if (found.calendars) setCalendars(found.calendars)
-      if (found.accounts) setAccounts(found.accounts)
-      const shown = { occurrences: occurrencesShown.current, rangeKey: shownRange.current }
-      const next = occurrencesAfterRead(found, shown, rangeKey)
-      if (next !== occurrencesShown.current) {
-        occurrencesShown.current = next
-        setOccurrences(next)
-      }
-      shownRange.current = rangeKey
-      if (found.conflicts) setConflicts(found.conflicts)
+      const { calendars: cals, accounts: accs, conflicts: unresolved } = found
+      if (cals) setCalendars((prev) => keepIfSame(prev, cals))
+      if (accs) setAccounts((prev) => keepIfSame(prev, accs))
+      const next = occurrencesAfterRead(found, shownRef.current, rangeKey)
+      setPages((prev) => {
+        // Only this page, the one left and those beside it: the rest is history.
+        const wanted = [shownRef.current.rangeKey, ...neighboursRef.current.map(rangeKeyOf)]
+        const kept = new Map([...prev].filter(([key]) => wanted.includes(key)))
+        return kept.set(rangeKey, keepIfSame(prev.get(rangeKey) ?? next, next))
+      })
+      if (unresolved) setConflicts((prev) => keepIfSame(prev, unresolved))
       // An empty grid used to look like a week with no events. One toast,
       // replaced rather than stacked while the failure lasts.
       if (found.failed) toast.error(t('toast.readFailed'), { id: 'calendar-read-failed' })
+      else if (cals) aheadTimer.current = window.setTimeout(() => void readAhead(cals), READ_AHEAD_MS)
     })
-  }, [range.startUtc, range.endUtc, t])
+  }, [range.startUtc, range.endUtc, rangeKey, t])
 
   useEffect(() => {
     if (enabled) void reload()
+    return () => window.clearTimeout(aheadTimer.current)
   }, [enabled, reload])
+
+  const occurrencesIn = useCallback(
+    (wanted: TimeRange): ExpandedOccurrence[] => pages.get(rangeKeyOf(wanted)) ?? NO_OCCURRENCES,
+    [pages]
+  )
 
   // A background sync can rewrite the rows under the view - including the id of
   // an event that has just been pushed for the first time, which the provider
@@ -214,6 +278,7 @@ export function useCalendarData(range: { startUtc: string; endUtc: string }, ena
     calendars,
     accounts,
     occurrences,
+    occurrencesIn,
     conflicts,
     reload,
     toggleCalendarVisibility,

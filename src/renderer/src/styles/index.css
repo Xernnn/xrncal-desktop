@@ -170,31 +170,9 @@
     animation: slideInRight 220ms var(--ease-out) both;
   }
 
-  .gc-week-enter-previous {
-    animation: weekSlideFromLeft 180ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
-  }
-
-  .gc-week-enter-next {
-    animation: weekSlideFromRight 180ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
-  }
-
-  .gc-week-enter-previous::after,
-  .gc-week-enter-next::after {
-    position: absolute;
-    inset: 0;
-    z-index: 40;
-    pointer-events: none;
-    content: '';
-    opacity: 0.16;
-    animation: weekEnterGlow 180ms ease-out both;
-  }
-
-  .gc-week-enter-previous::after {
-    background: linear-gradient(90deg, var(--color-accent-mark), transparent 34%);
-  }
-
-  .gc-week-enter-next::after {
-    background: linear-gradient(270deg, var(--color-accent-mark), transparent 34%);
+  /* A view picked in the menu or by its key. (Pages slide: SwipePager.) */
+  .gc-view-enter {
+    animation: viewIn 160ms var(--ease-out) backwards;
   }
 
   /* Where the keyboard is inside a form. Only ever drawn for keyboard focus, so
@@ -449,30 +427,10 @@
   }
 }
 
-@keyframes weekEnterGlow {
+@keyframes viewIn {
   from {
-    opacity: 0.16;
-  }
-  to {
     opacity: 0;
-  }
-}
-
-@keyframes weekSlideFromLeft {
-  from {
-    transform: translateX(-20px);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-@keyframes weekSlideFromRight {
-  from {
-    transform: translateX(20px);
-  }
-  to {
-    transform: translateX(0);
+    transform: scale(0.99);
   }
 }
 
@@ -497,10 +455,7 @@
   .gc-dialog,
   .gc-slide-left,
   .gc-slide-right,
-  .gc-week-enter-previous,
-  .gc-week-enter-next,
-  .gc-week-enter-previous::after,
-  .gc-week-enter-next::after,
+  .gc-view-enter,
   .gc-dnd-overlay,
   .gc-menu,
   .animate-popover,
@@ -509,11 +464,6 @@
   .gc-event {
     animation: none !important;
     transition: none !important;
-  }
-
-  .gc-week-enter-previous::after,
-  .gc-week-enter-next::after {
-    opacity: 0;
   }
 }
 

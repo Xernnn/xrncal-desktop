@@ -5,11 +5,13 @@ import ReactDOM from 'react-dom/client'
 // and works offline.
 import './styles/index.css'
 import './i18n'
-import App from './App'
-import MiniApp from './mini/MiniApp'
 import ErrorBoundary from './components/ErrorBoundary'
 
 const isMini = window.location.hash === '#mini' || window.location.search.includes('mode=mini')
+
+// Two windows, one page: each loads its own half. Awaited here rather than
+// through Suspense, which would hold the first picture back.
+const Root = (await (isMini ? import('./mini/MiniApp') : import('./App'))).default
 
 const rootElement = document.getElementById('root')
 
@@ -17,9 +19,8 @@ if (rootElement) {
   ReactDOM.createRoot(rootElement).render(
     <React.StrictMode>
       <ErrorBoundary>
-        {isMini ? <MiniApp /> : <App />}
+        <Root />
       </ErrorBoundary>
     </React.StrictMode>
   )
 }
-

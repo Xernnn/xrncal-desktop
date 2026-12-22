@@ -229,7 +229,7 @@ export const ListView: React.FC<ListViewProps> = ({
             </div>
 
             <div className="grid gap-2 pl-1">
-              {items.map((occ, idx) => {
+              {items.map((occ) => {
                 const startDt = DateTime.fromISO(occ.startUtc, { zone: 'utc' }).setZone('local')
                 const endDt = DateTime.fromISO(occ.endUtc, { zone: 'utc' }).setZone('local')
                 const bg = occ.color || DEFAULT_EVENT_COLOR
@@ -245,8 +245,7 @@ export const ListView: React.FC<ListViewProps> = ({
                       selectedOccurrenceId === occ.id ? 'is-key-selected' : ''
                     }`}
                     style={{
-                      backgroundColor: bg,
-                      animationDelay: `${idx * 20}ms`
+                      backgroundColor: bg
                     }}
                   >
                     <div>
