@@ -35,11 +35,12 @@ test('a sideways swipe over the hours steps Week and Day once; scrolling and a p
     const thisWeek = await shown(page)
 
     await overHours(page)
-    await swipe(page, 240)
+    // Far enough to turn the page at any pace: how fast these go out is the machine's.
+    await swipe(page, 600)
     await expect.poll(() => shown(page)).not.toBe(thisWeek)
     const nextWeek = await shown(page)
     // One flick was one week: one swipe back is where it started.
-    await swipe(page, -240)
+    await swipe(page, -600)
     await expect.poll(() => shown(page)).toBe(thisWeek)
 
     // Up and down over the hours scrolls them and stays in the week.

@@ -1,4 +1,4 @@
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -51,6 +51,11 @@ export async function launchApp(
   if (!options.welcome) {
     await page.waitForFunction(() => Boolean(window.xrncal?.settings))
     await page.evaluate(() => window.xrncal.settings.set('welcomeDone', true))
+    // Only once the window is on screen: a page reloaded before that goes on
+    // without ever drawing a frame, and every click waits for one.
+    await expect
+      .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.isVisible())), { intervals: [20] })
+      .toBe(true)
     await page.reload()
     await page.waitForLoadState('domcontentloaded')
   }
