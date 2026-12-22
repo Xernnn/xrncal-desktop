@@ -76,7 +76,12 @@ describe('IPC Channels and Contracts', () => {
           lastSeenZone: 'Australia/Sydney'
         }),
         get: async <K extends keyof AppSettings>(key: K) => DEFAULT_APP_SETTINGS[key],
-        set: async () => true
+        set: async () => true,
+        onChanged: () => () => {}
+      },
+      templates: {
+        save: async () => {},
+        remove: async () => {}
       },
       auth: {
         connectGoogle: async () => ({ success: true }),

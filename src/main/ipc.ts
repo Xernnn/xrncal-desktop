@@ -5,6 +5,7 @@ import { extname, join } from 'node:path'
 import { IPC_CHANNELS, type AppLocale, type BackupResult } from '@shared/ipc-contract'
 import { registerCalendarIpcHandlers } from './ipc/calendar-ipc'
 import { registerSettingsIpcHandlers } from './ipc/settings-ipc'
+import { registerTemplatesIpcHandlers } from './ipc/templates-ipc'
 import { registerAuthSyncIpcHandlers } from './ipc/auth-sync-ipc'
 import { registerHolidayIpcHandlers } from './ipc/holiday-ipc'
 import { registerSubscriptionIpcHandlers } from './ipc/subscriptions-ipc'
@@ -122,6 +123,7 @@ export function registerIpcHandlers(): void {
 
   // Register domain calendar, event, settings, auth, sync, and holiday IPC handlers
   registerSettingsIpcHandlers()
+  registerTemplatesIpcHandlers()
   registerCalendarIpcHandlers()
   registerAuthSyncIpcHandlers()
   registerHolidayIpcHandlers()

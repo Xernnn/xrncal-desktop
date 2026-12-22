@@ -7,6 +7,7 @@ import {
   parseCalDavMultistatus,
   extractXmlText,
   extractPropHref,
+  homeProperty,
   mayCarryCredentials,
   multistatusResponses,
   normalizeCalendarColor,
@@ -78,15 +79,21 @@ export class CalDavAdapter {
     })
   }
 
-  /**
-   * Discover calendar collections via PROPFIND
-   */
+  /** The account's calendars, as `listHome` finds them. */
   async discoverCalendars(): Promise<CalDavCalendarDescriptor[]> {
+    return (await this.listHome()).calendars
+  }
+
+  /**
+   * The calendar collections in the calendar home, and the event templates kept
+   * as a property of the home itself (template-sync.ts), in one PROPFIND.
+   */
+  async listHome(): Promise<{ calendars: CalDavCalendarDescriptor[]; templates?: string }> {
     // No sync-token: nothing uses it, and Radicale rebuilds per-item history to
     // answer it - 2 to 25 s per poll on the home server's 8,000 events, against
     // 1.6 s for the ctag alone, which is all that decides whether to pull.
     const propfindXml = `<?xml version="1.0" encoding="utf-8" ?>
-<D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:CS="http://calendarserver.org/ns/" xmlns:I="http://apple.com/ns/ical/">
+<D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:CS="http://calendarserver.org/ns/" xmlns:I="http://apple.com/ns/ical/" xmlns:X="${XRNCAL_NS}">
   <D:prop>
     <D:resourcetype/>
     <D:displayname/>
@@ -94,6 +101,7 @@ export class CalDavAdapter {
     <I:calendar-color/>
     <CS:getctag/>
     <D:current-user-privilege-set/>
+    <X:event-templates/>
   </D:prop>
 </D:propfind>`
 
@@ -113,7 +121,7 @@ export class CalDavAdapter {
     if (!isCompleteMultistatus(xml)) {
       throw new Error(`CalDAV discovery got HTTP ${res.status} without a whole multistatus answer`)
     }
-    return parseCalDavMultistatus(xml, this.creds.url)
+    return { calendars: parseCalDavMultistatus(xml, this.creds.url), templates: homeProperty(xml, this.creds.url, 'event-templates') }
   }
 
   /**
@@ -466,6 +474,36 @@ ${refs.join('\n')}
     throw new Error(`CalDAV PROPPATCH failed with HTTP ${res.status}: ${await failureText(res)}`)
   }
 
+  /**
+   * Keep the shared event templates (template-sync.ts) as a property of the
+   * calendar home. 'refused' when the server will not, as for a colour.
+   */
+  async saveTemplates(text: string): Promise<'saved' | 'refused'> {
+    const res = await this.request(
+      this.creds.url,
+      'PROPPATCH',
+      `<?xml version="1.0" encoding="utf-8" ?>
+<D:propertyupdate xmlns:D="DAV:" xmlns:X="${XRNCAL_NS}">
+  <D:set>
+    <D:prop>
+      <X:event-templates>${escapeXml(text)}</X:event-templates>
+    </D:prop>
+  </D:set>
+</D:propertyupdate>`,
+      { 'Content-Type': 'application/xml; charset=utf-8' }
+    )
+    if (res.status === 207) {
+      const status = propstatStatus(await readTextWithin(res, res.url || this.creds.url, MAX_DISCOVERY_BYTES), 'event-templates')
+      if (status !== undefined && status < 300) return 'saved'
+      if (status === undefined || status < 500) return 'refused'
+      throw new Error(`CalDAV PROPPATCH of the templates failed with ${status}`)
+    }
+    if (res.ok) return 'saved'
+    if (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429) return 'refused'
+    if (res.status === 501 || res.status === 507) return 'refused'
+    throw new Error(`CalDAV PROPPATCH failed with HTTP ${res.status}: ${await failureText(res)}`)
+  }
+
   /** The calendar's ctag as the server has it now (a Depth-0 PROPFIND), if it keeps one. */
   async readCtag(calendarUrl: string): Promise<string | undefined> {
     const res = await this.propfind(calendarUrl, '0', '<D:resourcetype/>\n    <CS:getctag/>')
@@ -474,6 +512,9 @@ ${refs.join('\n')}
     return parseCalDavMultistatus(xml, res.url || calendarUrl)[0]?.ctag
   }
 }
+
+/** The namespace of xrncal's own property. xrncal-android asks for the same one. */
+const XRNCAL_NS = 'https://github.com/Xernnn/xrncal'
 
 /**
  * Where xrncal puts an event it creates. Other clients name their resources as

@@ -4,6 +4,9 @@ import { CalDavAdapter, type CalDavCredentials, type CalDavItem } from './caldav
 import { mayCarryCredentials } from './caldav-discover'
 import { LOCAL_ACCOUNT_ID } from '../db/repos/detach-account'
 import { describeError } from './http'
+import { log } from '../log'
+import { SharedTemplates } from '../shared-templates'
+import { serverOrigin } from '@shared/template-sync'
 import { parseIcsContent } from '../ics/parse-ics'
 import { answerOccurrences } from '../ics/merge-ics'
 import { AccountsRepo } from '../db/repos/accounts-repo'
@@ -34,10 +37,16 @@ export class CalDavSyncEngine {
   private eventsRepo: EventsRepo
   private syncStateRepo: SyncStateRepo
 
+  private templates: SharedTemplates
+  /** The server that will not keep templates, asked once a run. */
+  private templatesRefused?: string
+  private templatesSent?: string
+
   constructor(private db: ISqliteDatabase) {
     this.secureStore = new SecureStore(db)
     this.eventsRepo = new EventsRepo(db)
     this.syncStateRepo = new SyncStateRepo(db)
+    this.templates = new SharedTemplates(db)
   }
 
   /**
@@ -55,7 +64,7 @@ export class CalDavSyncEngine {
     creds: CalDavCredentials
   ): Promise<{ id: string; ctag?: string }[]> {
     const adapter = new CalDavAdapter(creds)
-    const descriptors = await adapter.discoverCalendars()
+    const { calendars: descriptors, templates } = await adapter.listHome()
     const listed = new Set(descriptors.map((d) => d.href))
     const held = this.db.prepare('SELECT id FROM calendars WHERE account_id = ?').all<{ id: string }>(accountId)
     if (held.length > 0 && !held.some((c) => listed.has(c.id))) {
@@ -119,7 +128,33 @@ export class CalDavSyncEngine {
       syncedCalendars.push({ id: calId, ctag: desc.ctag })
     }
 
+    await this.syncTemplates(accountId, adapter, creds, templates)
     return syncedCalendars
+  }
+
+  /**
+   * Bring the event templates here and on the server together (template-sync.ts).
+   * The first CalDAV account holds them: with two, one's place and calendar
+   * names are not the other server's business. Whatever goes wrong is left for
+   * the next sync, and is never the account's failure - its events come first.
+   */
+  private async syncTemplates(
+    accountId: string,
+    adapter: CalDavAdapter,
+    creds: CalDavCredentials,
+    onServer: string | undefined
+  ): Promise<void> {
+    if (new AccountsRepo(this.db).listActive('caldav')[0]?.id !== accountId) return
+    const wanted = this.templates.merge(onServer, serverOrigin(creds.url))
+    if (!wanted || this.templatesRefused === creds.url) return
+    // It said yes and then had nothing: it does not keep them.
+    if (!onServer && wanted === this.templatesSent) return
+    try {
+      if ((await adapter.saveTemplates(wanted)) === 'refused') this.templatesRefused = creds.url
+      else this.templatesSent = wanted
+    } catch (err) {
+      log('warn', `Templates not sent: ${describeError(err)}`)
+    }
   }
 
   /**

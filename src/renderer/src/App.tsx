@@ -25,9 +25,6 @@ import {
 } from '@shared/calendar-sets'
 import {
   parseEventTemplates,
-  removeEventTemplate,
-  saveEventTemplate,
-  serializeEventTemplates,
   type EventTemplate
 } from '@shared/event-templates'
 import { getVisibleRange, useVisibleRange } from './hooks/use-visible-range'
@@ -335,11 +332,12 @@ const CalendarApp: React.FC = () => {
   const eventTemplates = useMemo(() => parseEventTemplates(settings.eventTemplates), [settings.eventTemplates])
   const saveTemplate = useCallback(
     (template: EventTemplate) => {
-      void setSetting('eventTemplates', serializeEventTemplates(saveEventTemplate(eventTemplates, template))).then(
-        (saved) => saved && toast.success(t('templates.saved', { name: template.title }))
+      window.xrncal?.templates.save(template).then(
+        () => toast.success(t('templates.saved', { name: template.title })),
+        (err) => showFriendlyError(err, t('toast.settingFailed'))
       )
     },
-    [eventTemplates, setSetting, t]
+    [t]
   )
   const calendarColors = useMemo(() => Object.fromEntries(calendars.map((c) => [c.id, c.color])), [calendars])
 
@@ -674,7 +672,9 @@ const CalendarApp: React.FC = () => {
         if (template) openEditor({ initialStart: anchorDate.set({ hour: 9, minute: 0, second: 0, millisecond: 0 }), template })
       }}
       onRemoveTemplate={(index) =>
-        void setSetting('eventTemplates', serializeEventTemplates(removeEventTemplate(eventTemplates, index)))
+        void window.xrncal?.templates
+          .remove(eventTemplates[index].title)
+          .catch((err) => showFriendlyError(err, t('toast.settingFailed')))
       }
       onOpenMenu={() => {
         setSettingsSection(null)

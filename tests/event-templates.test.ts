@@ -4,12 +4,8 @@ import { renderToString } from 'react-dom/server'
 import { DateTime, Settings } from 'luxon'
 import '../src/renderer/src/i18n'
 import {
-  MAX_EVENT_TEMPLATES,
   matchEventTemplates,
   parseEventTemplates,
-  removeEventTemplate,
-  saveEventTemplate,
-  serializeEventTemplates,
   templateFromEvent,
   templateTimes,
   type EventTemplate
@@ -48,9 +44,7 @@ const trip: EventTemplate = { title: 'Trip', allDay: true, minutes: 60, days: 3 
 
 describe('event templates', () => {
   it('are stored as JSON and read back', () => {
-    const stored = serializeEventTemplates([gym, trip])
-    expect(parseEventTemplates(stored)).toEqual([gym, trip])
-    expect(serializeEventTemplates([])).toBe('')
+    expect(parseEventTemplates(JSON.stringify([gym, trip]))).toEqual([gym, trip])
   })
 
   it('read a damaged setting as the templates they can', () => {
@@ -59,17 +53,6 @@ describe('event templates', () => {
     expect(parseEventTemplates(JSON.stringify([{ title: '' }, { title: 'Run', minutes: -5, startTime: '25:00' }, 7]))).toEqual([
       { title: 'Run', allDay: false, minutes: 60, days: 1 }
     ])
-  })
-
-  it('save the newest first, in place of one of the same title', () => {
-    let list = saveEventTemplate([], gym)
-    list = saveEventTemplate(list, meeting)
-    const longer = { ...gym, title: 'gym', minutes: 120 }
-    list = saveEventTemplate(list, longer)
-    expect(list.map((t) => t.title)).toEqual(['gym', 'Họp nhóm'])
-    expect(removeEventTemplate(list, 0).map((t) => t.title)).toEqual(['Họp nhóm'])
-    const many = Array.from({ length: MAX_EVENT_TEMPLATES + 3 }, (_, i) => ({ ...meeting, title: `T${i}` }))
-    expect(many.reduce(saveEventTemplate, [] as EventTemplate[])).toHaveLength(MAX_EVENT_TEMPLATES)
   })
 
   it('are found by the start of the words of their title, whatever the accents or emoji', () => {

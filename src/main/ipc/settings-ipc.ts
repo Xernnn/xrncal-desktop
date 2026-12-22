@@ -26,6 +26,8 @@ export function registerSettingsIpcHandlers(): void {
   // encrypted credentials, which the renderer could otherwise overwrite.
   ipcMain.handle(IPC_CHANNELS.SETTINGS.SET, (_event, key: unknown, value: unknown) => {
     if (!isAppSettingKey(key)) throw new Error(`Unknown setting: ${String(key)}`)
+    // Changed one template at a time (templates-ipc.ts), so none a sync brought is lost.
+    if (key === 'eventTemplates') throw new Error('Templates are saved through templates.save')
     if (value !== null && !['string', 'number', 'boolean'].includes(typeof value)) {
       throw new Error(`Invalid value for setting ${key}`)
     }

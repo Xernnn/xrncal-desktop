@@ -80,6 +80,12 @@ export function useSettingsState(): SettingsContextValue {
     }
   }, [i18n])
 
+  // Changed in the main process: the templates, saved here or on the phone.
+  useEffect(
+    () => window.xrncal?.settings?.onChanged?.((key, value) => setSettings((s) => (s[key] === value ? s : { ...s, [key]: value }))),
+    []
+  )
+
   const setSetting = useCallback(
     async <K extends keyof AppSettings>(
       key: K,
