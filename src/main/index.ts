@@ -229,6 +229,12 @@ if (!gotTheLock) {
     // Before any handler: every request must come from the app's own page.
     guardIpcSenders()
     denyUnusedPermissions()
+    // The window next, though nothing answers it yet: its page takes longer to
+    // load than the rest of this takes, the first reminder check above all, and
+    // the two go on side by side. No request can arrive before the handlers are
+    // in, since nothing is awaited until then.
+    const startHidden = process.argv.includes(START_HIDDEN_ARG)
+    if (!startHidden) createWindow()
     registerIpcHandlers()
     registerMiniIpcHandlers(showMainWindow)
     registerReminderIpcHandlers(showMainWindow)
@@ -241,13 +247,15 @@ if (!gotTheLock) {
     // Started by the login entry: stay in the tray, where reminders still
     // ring, unless there is no tray to come back from - or one GNOME does not
     // show (asked first; elsewhere this answers at once).
-    await refreshTrayHost()
-    if (!(process.argv.includes(START_HIDDEN_ARG) && hasTray())) createWindow()
+    if (startHidden) await refreshTrayHost()
+    else void refreshTrayHost()
+    if (startHidden && !hasTray()) createWindow()
     queueOpenedFiles(icsPathsIn(process.argv.slice(1)))
     queueLink(appLinkIn(process.argv.slice(1)))
 
     app.on('activate', () => showMainWindow())
-    startAutoUpdates()
+    // Once the window has had its start.
+    setTimeout(() => void startAutoUpdates(), 5000)
     startAutoBackups(app.getPath('userData'))
   })
 

@@ -41,6 +41,8 @@ export default defineConfig({
         '@shared': resolve('src/shared')
       }
     },
+    // electron-vite leaves the page as written; half the size is half the reading.
+    build: { minify: true },
     plugins: [react(), tailwindcss()]
   }
 })

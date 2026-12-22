@@ -4,6 +4,13 @@ import type { CalendarEvent, EventException, ExpandedOccurrence } from './event-
 import { resolveLunarOccurrence } from './lunar-vietnam'
 import { ianaZoneFor } from './windows-time-zones'
 
+/** The instant of an ISO text, or NaN. As the app stores them (…Z) without Luxon,
+ *  whose parsing was most of the cost of reading a week. */
+function instantOf(iso: string): number {
+  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(iso)) return Date.parse(iso)
+  return DateTime.fromISO(iso, { zone: 'utc' }).toMillis()
+}
+
 /**
  * Expand a master calendar event and its exceptions into concrete occurrences
  * within a requested UTC date-time window [rangeStartUtc, rangeEndUtc].
@@ -24,6 +31,9 @@ export function expandOccurrences(
     return []
   }
 
+  // One event on one date first: nearly all of them, and two numbers settle it.
+  if (!event.rrule && !event.lunarRule) return singleOccurrence(event, instantOf(rangeStartUtc), instantOf(rangeEndUtc))
+
   const rangeStart = DateTime.fromISO(rangeStartUtc, { zone: 'utc' })
   const rangeEnd = DateTime.fromISO(rangeEndUtc, { zone: 'utc' })
 
@@ -36,37 +46,32 @@ export function expandOccurrences(
     return expandLunarOccurrences(event, exceptions, rangeStart, rangeEnd, coveredYears)
   }
 
-  // Non-recurring event
-  if (!event.rrule) {
-    const eventStart = DateTime.fromISO(event.dtStartUtc, { zone: 'utc' })
-    const eventEnd = DateTime.fromISO(event.dtEndUtc, { zone: 'utc' })
-
-    // Check overlap with requested window
-    if (eventStart <= rangeEnd && eventEnd >= rangeStart) {
-      return [
-        {
-          id: `${event.id}_${event.dtStartUtc}`,
-          eventId: event.id,
-          calendarId: event.calendarId,
-          title: event.title,
-          notes: event.notes,
-          location: event.location,
-          startUtc: event.dtStartUtc,
-          endUtc: event.dtEndUtc,
-          tzid: event.tzid,
-          allDay: event.allDay,
-          color: event.color,
-          meetingUrl: event.meetingUrl,
-          isRecurring: false,
-          isException: false,
-          originalStartUtc: event.dtStartUtc
-        }
-      ]
-    }
-    return []
-  }
-
   return expandRruleOccurrences(event, exceptions, rangeStart, rangeEnd, budget)
+}
+
+/** An event that does not repeat, if it overlaps the range. */
+function singleOccurrence(event: CalendarEvent, rangeStart: number, rangeEnd: number): ExpandedOccurrence[] {
+  if (Number.isNaN(rangeStart) || Number.isNaN(rangeEnd)) throw new Error('Invalid range parameters')
+  if (!(instantOf(event.dtStartUtc) <= rangeEnd && instantOf(event.dtEndUtc) >= rangeStart)) return []
+  return [
+    {
+      id: `${event.id}_${event.dtStartUtc}`,
+      eventId: event.id,
+      calendarId: event.calendarId,
+      title: event.title,
+      notes: event.notes,
+      location: event.location,
+      startUtc: event.dtStartUtc,
+      endUtc: event.dtEndUtc,
+      tzid: event.tzid,
+      allDay: event.allDay,
+      color: event.color,
+      meetingUrl: event.meetingUrl,
+      isRecurring: false,
+      isException: false,
+      originalStartUtc: event.dtStartUtc
+    }
+  ]
 }
 
 /**
@@ -167,29 +172,23 @@ function expandRruleOccurrences(
   const durationMillis = masterEnd.diff(masterStart).milliseconds
 
   // Parse EXDATE set
-  const exdateSet = new Set<string>()
+  /** Dates taken out, and dates changed, by the instant they started at. */
+  const exdates = new Set<number>()
   if (event.exdate) {
     event.exdate
       .split(',')
       .map((d) => d.trim())
       .filter(Boolean)
       .forEach((d) => {
-        const dt = DateTime.fromISO(d, { zone: 'utc' })
-        if (dt.isValid) {
-          exdateSet.add(dt.toISO() || d)
-          exdateSet.add(dt.toMillis().toString())
-        }
+        const at = instantOf(d)
+        if (!Number.isNaN(at)) exdates.add(at)
       })
   }
 
-  // Map exceptions by originalStartUtc ISO / timestamp
-  const exceptionsByOriginal = new Map<string, EventException>()
+  const exceptionsByOriginal = new Map<number, EventException>()
   for (const ex of exceptions) {
-    const dt = DateTime.fromISO(ex.originalStartUtc, { zone: 'utc' })
-    if (dt.isValid) {
-      exceptionsByOriginal.set(dt.toISO() || ex.originalStartUtc, ex)
-      exceptionsByOriginal.set(dt.toMillis().toString(), ex)
-    }
+    const at = instantOf(ex.originalStartUtc)
+    if (!Number.isNaN(at)) exceptionsByOriginal.set(at, ex)
   }
 
   const results: ExpandedOccurrence[] = []
@@ -288,16 +287,16 @@ function expandRruleOccurrences(
 
     for (const occurrenceStart of dates) {
       const originalIso = occurrenceStart.toISO()!
-      const originalTimestamp = occurrenceStart.toMillis().toString()
-      seen.add(occurrenceStart.toMillis())
+      const at = occurrenceStart.toMillis()
+      seen.add(at)
 
       // 1. Check EXDATE
-      if (exdateSet.has(originalIso) || exdateSet.has(originalTimestamp)) {
+      if (exdates.has(at)) {
         continue
       }
 
       // 2. Check Event Exceptions
-      const exception = exceptionsByOriginal.get(originalIso) || exceptionsByOriginal.get(originalTimestamp)
+      const exception = exceptionsByOriginal.get(at)
       if (exception) {
         if (exception.isCancelled) {
           // Cancelled occurrence
@@ -353,7 +352,7 @@ function expandRruleOccurrences(
       const original = DateTime.fromISO(exception.originalStartUtc, { zone: 'utc' })
       if (!original.isValid || seen.has(original.toMillis())) continue
       const originalIso = original.toISO()!
-      if (exdateSet.has(originalIso) || exdateSet.has(String(original.toMillis()))) continue
+      if (exdates.has(original.toMillis())) continue
       const changed = changedOccurrence(event, exception, originalIso, durationMillis, rangeStart, rangeEnd)
       if (!changed) continue
       const at = toWallClockUtc(original.setZone(zone))

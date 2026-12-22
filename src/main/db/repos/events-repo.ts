@@ -21,6 +21,7 @@ import type {
 import { calendarMoveBlock, invitationSelf } from '@shared/event-model'
 import type { TitleSample } from '@shared/title-suggestions'
 import type { LocationSample } from '@shared/location-suggestions'
+import { alarmsEqual, parseAlarmColumn, serializeAlarm, type EventAlarm } from '@shared/event-alarm'
 import { parseRemindersJson, serializeReminders, type EventReminder } from '@shared/reminders'
 import { resolveLunarOccurrence } from '@shared/lunar-vietnam'
 import { expandOccurrences } from '@shared/expand-occurrences'
@@ -78,6 +79,8 @@ export interface EventRow {
   color: string | null
   meeting_url: string | null
   reminders: string | null
+  /** JSON, 'none', or NULL while not known (event-alarm.ts). */
+  alarm: string | null
   etag: string | null
   dirty: number
   has_conflict: number
@@ -132,6 +135,8 @@ interface ExceptionRow {
   tzid: string | null
   all_day: number | null
   color: string | null
+  /** NULL: the series'. */
+  alarm: string | null
   dirty: number
   etag: string | null
   provider_instance_id: string | null
@@ -175,6 +180,7 @@ function mapRowToEvent(row: EventRow): CalendarEvent {
     color: row.color || undefined,
     meetingUrl: row.meeting_url || undefined,
     reminders: parseRemindersJson(row.reminders),
+    alarm: parseAlarmColumn(row.alarm),
     etag: row.etag || undefined,
     dirty: row.dirty === 1,
     hasConflict: row.has_conflict === 1,
@@ -200,6 +206,7 @@ function mapRowToException(row: ExceptionRow): EventException {
     // NULL means "inherit the master's all-day flag".
     allDay: row.all_day === null ? undefined : row.all_day === 1,
     color: row.color || undefined,
+    alarm: parseAlarmColumn(row.alarm),
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }
@@ -324,13 +331,20 @@ function lastStartMs(series: CalendarEvent): number | null {
  * query - the views and the reminder check every 30 seconds.
  */
 function seriesOverBefore(series: CalendarEvent, exceptions: readonly EventException[], fromMs: number): boolean {
-  const last = lastStartMs(series)
-  if (last === null) return false
-  const lengthMs = Math.min(Math.max(0, Date.parse(series.dtEndUtc) - Date.parse(series.dtStartUtc)), LOOK_BACK_MS)
-  if (last + lengthMs >= fromMs) return false
+  if (!ruleOverBefore(series, fromMs)) return false
+  const lengthMs = seriesLengthMs(series)
   return !exceptions.some(
     (ex) => !ex.isCancelled && ex.dtStartUtc !== undefined && Date.parse(ex.dtEndUtc ?? ex.dtStartUtc) + lengthMs >= fromMs
   )
+}
+
+const seriesLengthMs = (series: CalendarEvent): number =>
+  Math.min(Math.max(0, Date.parse(series.dtEndUtc) - Date.parse(series.dtStartUtc)), LOOK_BACK_MS)
+
+/** Whether the last date the rule itself gives ended before `fromMs`. */
+function ruleOverBefore(series: CalendarEvent, fromMs: number): boolean {
+  const last = lastStartMs(series)
+  return last !== null && last + seriesLengthMs(series) < fromMs
 }
 
 /** Calendars whose series have filled a query's share of dates (see
@@ -354,6 +368,11 @@ function guestListKey(attendees: readonly Attendee[] | undefined): string {
       .map((a) => [a.email.toLowerCase(), a.role ?? '', a.responseStatus ?? 'needsAction', a.displayName ?? ''])
       .sort((x, y) => x[0].localeCompare(y[0]))
   )
+}
+
+/** A date's own alarm as stored: NULL where it is the series', which it then follows. */
+export function ownAlarmOfSeries(own: EventAlarm | null | undefined, series: EventAlarm | null | undefined): string | null {
+  return own === undefined || alarmsEqual(own, series) ? null : serializeAlarm(own)
 }
 
 export class EventsRepo {
@@ -556,8 +575,8 @@ export class EventsRepo {
           id, calendar_id, uid, title, notes, location,
           dtstart_utc, dtend_utc, tzid, all_day, rrule, exdate,
           lunar_rule, lunar_source_event_id,
-          color, meeting_url, reminders, dirty, is_deleted, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          color, meeting_url, reminders, alarm, dirty, is_deleted, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -577,6 +596,7 @@ export class EventsRepo {
         input.color || null,
         input.meetingUrl || null,
         serializeReminders(input.reminders),
+        serializeAlarm(input.alarm),
         dirty,
         isDeleted,
         now,
@@ -657,6 +677,7 @@ export class EventsRepo {
     const color = input.color !== undefined ? input.color : (existing.color || null)
     const meetingUrl = input.meetingUrl !== undefined ? input.meetingUrl : (existing.meetingUrl || null)
     const reminders = serializeReminders(input.reminders !== undefined ? input.reminders : existing.reminders)
+    const alarm = serializeAlarm(input.alarm !== undefined ? input.alarm : existing.alarm)
     const isDeleted = (input.isDeleted !== undefined ? input.isDeleted : existing.isDeleted) ? 1 : 0
 
     this.db.transaction(() => {
@@ -666,7 +687,7 @@ export class EventsRepo {
             calendar_id = ?,
             title = ?, notes = ?, location = ?, dtstart_utc = ?, dtend_utc = ?,
             tzid = ?, all_day = ?, rrule = ?, exdate = ?, lunar_rule = ?, color = ?,
-            meeting_url = ?, reminders = ?, dirty = 1, is_deleted = ?, updated_at = ?
+            meeting_url = ?, reminders = ?, alarm = ?, dirty = 1, is_deleted = ?, updated_at = ?
            WHERE id = ?`
         )
         .run(
@@ -684,6 +705,7 @@ export class EventsRepo {
           color,
           meetingUrl,
           reminders,
+          alarm,
           isDeleted,
           now,
           id
@@ -745,7 +767,8 @@ export class EventsRepo {
             : ex.dtEndUtc,
         tzid: ex.tzid,
         allDay: ex.allDay,
-        color: ex.color
+        color: ex.color,
+        alarm: ex.alarm
       })
     }
   }
@@ -810,6 +833,7 @@ export class EventsRepo {
       color: src.color,
       meetingUrl: src.meetingUrl,
       reminders: src.reminders ?? null,
+      alarm: src.alarm,
       attendees: invitationSelf(src.attendees)
         ? undefined
         : src.attendees?.map((a) => ({ ...a, isSelf: false }))
@@ -826,7 +850,8 @@ export class EventsRepo {
         dtEndUtc: ex.dtEndUtc,
         tzid: ex.tzid,
         allDay: ex.allDay,
-        color: ex.color
+        color: ex.color,
+        alarm: ex.alarm
       })
     }
     return this.getEventById(created.id)!.event
@@ -931,13 +956,14 @@ export class EventsRepo {
     const notes = ownOfSeries(exception.notes, series.notes)
     const location = ownOfSeries(exception.location, series.location)
     const color = ownColorOfSeries(exception.color, series.color)
+    const alarm = ownAlarmOfSeries(exception.alarm, series.alarm)
 
     if (existing) {
       this.db
         .prepare(
           `UPDATE event_exceptions SET
             is_cancelled = ?, title = ?, notes = ?, location = ?,
-            dtstart_utc = ?, dtend_utc = ?, tzid = ?, all_day = ?, color = ?, updated_at = ?,
+            dtstart_utc = ?, dtend_utc = ?, tzid = ?, all_day = ?, color = ?, alarm = ?, updated_at = ?,
             dirty = 1
            WHERE id = ?`
         )
@@ -951,6 +977,7 @@ export class EventsRepo {
           exception.tzid || null,
           exception.allDay === undefined ? null : exception.allDay ? 1 : 0,
           color || null,
+          alarm,
           now,
           id
         )
@@ -959,9 +986,9 @@ export class EventsRepo {
         .prepare(
           `INSERT INTO event_exceptions (
             id, master_event_id, original_start_utc, is_cancelled,
-            title, notes, location, dtstart_utc, dtend_utc, tzid, all_day, color,
+            title, notes, location, dtstart_utc, dtend_utc, tzid, all_day, color, alarm,
             created_at, updated_at, dirty
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
         )
         .run(
           id,
@@ -976,6 +1003,7 @@ export class EventsRepo {
           exception.tzid || null,
           exception.allDay === undefined ? null : exception.allDay ? 1 : 0,
           color || null,
+          alarm,
           now,
           now
         )
@@ -1395,7 +1423,7 @@ export class EventsRepo {
   }
 
   /** All exceptions for the given masters, grouped by master id. */
-  private getExceptionsForEvents(masterIds: string[]): Map<string, EventException[]> {
+  private getExceptionsForEvents(masterIds: string[], movedOnly = false): Map<string, EventException[]> {
     const byMaster = new Map<string, EventException[]>()
     if (masterIds.length === 0) return byMaster
 
@@ -1405,6 +1433,7 @@ export class EventsRepo {
         .prepare(
           `SELECT * FROM event_exceptions
            WHERE master_event_id IN (${placeholders})
+             ${movedOnly ? 'AND is_cancelled = 0 AND dtstart_utc IS NOT NULL' : ''}
            ORDER BY original_start_utc ASC`
         )
         .all<ExceptionRow>(...ids)
@@ -1456,24 +1485,28 @@ export class EventsRepo {
     // 1. Non-recurring events overlapping the range (includes materialized lunar instances)
     // 2. All RRULE masters for the calendars
     // 3. All lunar-recurring masters for the calendars
+    //
+    // A recurrence cannot produce an occurrence before its own DTSTART, so
+    // series starting after the window are skipped rather than loaded and
+    // expanded to nothing. (An UNTIL/COUNT bound lives inside the RRULE text
+    // and can't be filtered in SQL; ruleOverBefore handles that.)
+    //
+    // Each half has an index made for it (migration 037). The + keeps SQLite
+    // from going by calendar instead, which walks every event in it.
     const sql = `
-      SELECT * FROM events
-      WHERE calendar_id IN (${placeholders})
-        AND is_deleted = 0
-        AND (
-          (rrule IS NULL AND lunar_rule IS NULL AND dtstart_utc <= ? AND dtend_utc >= ?)
-          -- A recurrence cannot produce an occurrence before its own DTSTART, so
-          -- series starting after the window are skipped rather than loaded and
-          -- expanded to nothing. (An UNTIL/COUNT bound lives inside the RRULE
-          -- text and can't be filtered in SQL; expandOccurrences handles that.)
-          OR (rrule IS NOT NULL AND dtstart_utc <= ?)
-          OR (lunar_rule IS NOT NULL)
-        )
+      SELECT *, rowid AS made FROM events INDEXED BY idx_events_single_range
+      WHERE rrule IS NULL AND lunar_rule IS NULL AND is_deleted = 0
+        AND dtend_utc >= ? AND dtstart_utc <= ? AND +calendar_id IN (${placeholders})
+      UNION ALL
+      SELECT *, rowid AS made FROM events INDEXED BY idx_events_series
+      WHERE (rrule IS NOT NULL OR lunar_rule IS NOT NULL) AND is_deleted = 0
+        AND calendar_id IN (${placeholders}) AND (lunar_rule IS NOT NULL OR dtstart_utc <= ?)
+      ORDER BY calendar_id, dtstart_utc, dtend_utc, made
     `
 
     const rows = this.db
       .prepare(sql)
-      .all<EventRow>(...calendarIds, endUtc, startUtc, endUtc)
+      .all<EventRow>(startUtc, endUtc, ...calendarIds, ...calendarIds, endUtc)
 
     const occurrences: ExpandedOccurrence[] = []
 
@@ -1482,10 +1515,19 @@ export class EventsRepo {
     // hundred round trips for a view that may show a dozen occurrences - a plain
     // week query measured 201 prepared statements. Both are now loaded in one
     // query each and grouped in memory.
-    const seriesIds = rows
-      .filter((row) => row.rrule !== null || row.lunar_rule !== null)
-      .map((row) => row.id)
-    const exceptionsByMaster = this.getExceptionsForEvents(seriesIds)
+    const fromMs = Date.parse(startUtc)
+    const events = rows.map(mapRowToEvent)
+    // Most series are over, with years of changed dates behind them. Of those
+    // only a date moved into reach could still show; the rest are not loaded.
+    const over = new Set(events.filter((e) => e.rrule && !e.lunarRule && ruleOverBefore(e, fromMs)).map((e) => e.id))
+    const running = events.filter((e) => (e.rrule || e.lunarRule) && !over.has(e.id)).map((e) => e.id)
+    const exceptionsByMaster = this.getExceptionsForEvents(running)
+    const movedByMaster = this.getExceptionsForEvents([...over], true)
+    const inReach = events
+      .filter((e) => over.has(e.id) && !seriesOverBefore(e, movedByMaster.get(e.id) ?? [], fromMs))
+      .map((e) => e.id)
+    for (const [id, all] of this.getExceptionsForEvents(inReach)) exceptionsByMaster.set(id, all)
+    const shownAfterAll = new Set(inReach)
     const lunarIds = rows.filter((row) => row.lunar_rule !== null).map((row) => row.id)
     const coveredYearsByMaster = this.getMaterializedYearsFor(lunarIds)
     const noExceptions: EventException[] = []
@@ -1493,12 +1535,10 @@ export class EventsRepo {
     // full of costly rules can slow only itself - not freeze the app, and not
     // starve the user's own calendars of theirs.
     const budgets = new Map<string, ExpansionBudget>()
-    const fromMs = Date.parse(startUtc)
 
-    for (const row of rows) {
-      const event = mapRowToEvent(row)
+    for (const event of events) {
+      if (over.has(event.id) && !shownAfterAll.has(event.id)) continue
       const exceptions = exceptionsByMaster.get(event.id) ?? noExceptions
-      if (event.rrule && !event.lunarRule && seriesOverBefore(event, exceptions, fromMs)) continue
       if (event.lunarRule) {
         const coveredYears = coveredYearsByMaster.get(event.id) ?? new Set<number>()
         occurrences.push(
@@ -1811,14 +1851,15 @@ export class EventsRepo {
     const color = input.bare ? null : existing.event.color || null
     const meetingUrl = input.bare ? null : existing.event.meetingUrl || null
     const reminders = input.bare ? null : serializeReminders(existing.event.reminders)
+    const alarm = input.bare ? null : serializeAlarm(existing.event.alarm)
 
     this.db
       .prepare(
         `INSERT INTO events (
           id, calendar_id, uid, title, notes, location,
           dtstart_utc, dtend_utc, tzid, all_day, rrule, exdate,
-          color, meeting_url, reminders, dirty, is_deleted, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`
+          color, meeting_url, reminders, alarm, dirty, is_deleted, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`
       )
       .run(
         newId,
@@ -1836,6 +1877,7 @@ export class EventsRepo {
         color,
         meetingUrl,
         reminders,
+        alarm,
         now,
         now
       )
@@ -1889,6 +1931,7 @@ export class EventsRepo {
           color: update.color ?? own?.color ?? master.event.color,
           meetingUrl: update.meetingUrl ?? master.event.meetingUrl,
           reminders: update.reminders !== undefined ? update.reminders : master.event.reminders,
+          alarm: [update.alarm, own?.alarm, master.event.alarm].find((a) => a !== undefined),
           // Its guests go with it, as with the rest of a series split off below.
           attendees: (update.attendees ?? master.event.attendees)?.map((a) => ({ ...a }))
         })
@@ -1944,7 +1987,9 @@ export class EventsRepo {
         // vice versa) changes only that occurrence's all-day-ness.
         allDay: update.allDay ?? own?.allDay,
         // '' takes the occurrence's own colour off.
-        color: update.color !== undefined ? update.color || undefined : own?.color
+        color: update.color !== undefined ? update.color || undefined : own?.color,
+        // Kept per date, as on the phone: an early start on one morning rings on that one.
+        alarm: update.alarm !== undefined ? update.alarm : own?.alarm
       })
       return true
     }
@@ -2009,6 +2054,7 @@ export class EventsRepo {
           meetingUrl: input.updateInput.meetingUrl ?? master.event.meetingUrl,
           reminders:
             input.updateInput.reminders !== undefined ? input.updateInput.reminders : master.event.reminders,
+          alarm: input.updateInput.alarm !== undefined ? input.updateInput.alarm : master.event.alarm,
           // The rest of the series is a new event, so its guests go with it -
           // otherwise they are uninvited from every remaining date. Not on
           // someone else's invitation: that would make a copy with this account

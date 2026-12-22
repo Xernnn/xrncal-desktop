@@ -35,11 +35,12 @@ test('a sideways swipe over the hours steps Week and Day once; scrolling and a p
     const thisWeek = await shown(page)
 
     await overHours(page)
-    await swipe(page, 240)
+    // Far enough to turn the page at any pace: how fast these go out is the machine's.
+    await swipe(page, 600)
     await expect.poll(() => shown(page)).not.toBe(thisWeek)
     const nextWeek = await shown(page)
     // One flick was one week: one swipe back is where it started.
-    await swipe(page, -240)
+    await swipe(page, -600)
     await expect.poll(() => shown(page)).toBe(thisWeek)
 
     // Up and down over the hours scrolls them and stays in the week.
@@ -67,6 +68,72 @@ test('a sideways swipe over the hours steps Week and Day once; scrolling and a p
     await swipe(page, -240, 1)
     await expect.poll(() => shown(page)).toBe(today)
     expect(running.errors).toEqual([])
+  } finally {
+    await running.close()
+  }
+})
+
+test('the page follows the fingers with the next one beside it, and goes back when only nudged', async () => {
+  const running = await launchApp()
+  try {
+    const { page } = running
+    await expect(hours(page)).toBeVisible()
+    const pages = page.locator('[data-page]')
+    const left = () => page.locator('[data-page="shown"]').evaluate((el) => {
+        const pager = el.parentElement!.parentElement!
+        return Math.round(el.getBoundingClientRect().left - pager.getBoundingClientRect().left)
+      })
+    for (const view of ['w', 'm', 'd']) {
+      await page.keyboard.press(view)
+      await expect(pages).toHaveCount(1)
+      const day = await shown(page)
+      const box = await page.locator('[data-page="shown"]').boundingBox()
+      if (!box) throw new Error('no page')
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      expect(await left()).toBe(0)
+
+      // Slow, and not far: it comes along, then goes home. Held off its
+      // rest by moving on, the way fingers do.
+      let furthest = 0
+      for (let i = 0; i < 20; i++) {
+        await page.mouse.wheel(5, 0)
+        await page.waitForTimeout(16)
+        furthest = Math.max(furthest, -(await left()))
+      }
+      expect(furthest).toBeGreaterThan(10)
+      await expect(pages).toHaveCount(1)
+      expect(await left()).toBe(0)
+      expect(await shown(page)).toBe(day)
+
+      // The arrow keys slide too, and leave one page behind them.
+      await page.keyboard.press('PageDown')
+      await expect(pages).toHaveCount(2)
+      await expect(pages).toHaveCount(1)
+      expect(await shown(page)).not.toBe(day)
+      await page.keyboard.press('PageUp')
+      await expect(pages).toHaveCount(1)
+      await expect.poll(() => shown(page)).toBe(day)
+    }
+    expect(running.errors).toEqual([])
+  } finally {
+    await running.close()
+  }
+})
+
+test('the hours stay where they were scrolled to from week to week', async () => {
+  const running = await launchApp()
+  try {
+    const { page } = running
+    await expect(hours(page)).toBeVisible()
+    await page.keyboard.press('w')
+    await page.waitForLoadState('networkidle')
+    await overHours(page)
+    await page.mouse.wheel(0, 180)
+    await page.waitForTimeout(400)
+    const at = await scroller(page).evaluate((el) => el.scrollTop)
+    await page.keyboard.press('PageDown')
+    await expect(page.locator('[data-page]')).toHaveCount(1)
+    expect(await scroller(page).evaluate((el) => el.scrollTop)).toBe(at)
   } finally {
     await running.close()
   }

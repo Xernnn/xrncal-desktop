@@ -38,6 +38,16 @@ export function reminderLabel(
   return reminder.method === 'email' ? t('reminders.email', { label }) : label
 }
 
+/** "1 hour 15 minutes before": an alarm's length, whole hours and what is left. */
+export function alarmLabel(t: TFunction, minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (minutes === 0) return t('reminders.atStart')
+  if (hours === 0) return t('reminders.minutes', { count: rest })
+  if (rest === 0) return hours % 24 === 0 ? t('reminders.days', { count: hours / 24 }) : t('reminders.hours', { count: hours })
+  return t('alarm.hoursMinutes', { hours, minutes: rest })
+}
+
 /** Choices for one reminder's picker: the presets for its kind of event, plus
  *  whatever value it already holds, so a reminder set elsewhere is never lost. */
 export function reminderOptions(

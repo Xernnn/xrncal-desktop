@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useLayoutEffect } from 'react'
 import { compareOccurrencesWithinDay } from '@shared/occurrence-order'
 import { occurrenceDateKeys } from '@shared/all-day'
 import { useTranslation } from 'react-i18next'
@@ -7,6 +7,7 @@ import { Layers } from 'lucide-react'
 import type { ExpandedOccurrence } from '@shared/event-model'
 import { formatClockTime } from '@shared/time-format'
 import { useWheelNavigation } from '../hooks/use-wheel-navigation'
+import { samePageProps } from '../lib/same-page-props'
 import { useDisplayPreferences } from '../context/DisplayPreferencesContext'
 import LunarLabel from '../components/LunarLabel'
 import WeekNumber from '../components/WeekNumber'
@@ -115,7 +116,7 @@ const MonthDayCell: React.FC<MonthDayCellProps> = ({
         onDragOverTarget?.({ dateKey: dayKey })
       }}
       onDrop={(e) => onDropOnDate?.(e, day)}
-      className={`gc-cell relative flex min-h-0 min-w-0 cursor-pointer flex-col p-1 overflow-hidden transition-all ${
+      className={`gc-cell relative flex min-h-0 min-w-0 cursor-pointer flex-col p-1 overflow-hidden ${
         isCurrentMonth ? 'bg-surface' : 'bg-app'
       } ${isDropTarget ? 'is-drop-target' : ''}`}
       style={isToday ? { background: TODAY_CELL_BACKGROUND } : undefined}
@@ -211,7 +212,7 @@ const HEADER_ROW_PX = 28
 const CELL_PADDING_PX = 8
 const PILL_ROW_PX = 20
 
-export const MonthView: React.FC<MonthViewProps> = ({
+const MonthPage: React.FC<MonthViewProps> = ({
   anchorDate,
   occurrences,
   showLunar,
@@ -245,8 +246,9 @@ export const MonthView: React.FC<MonthViewProps> = ({
     if (draggedOccurrenceId) setPeek(null)
   }
 
-  // Fit as many events as the row's actual height allows instead of a hardcoded cap.
-  useEffect(() => {
+  // Fit as many events as the row's actual height allows instead of a hardcoded
+  // cap - before the first paint, or a month sliding in would grow events on the way.
+  useLayoutEffect(() => {
     const el = weeksGridRef.current
     if (!el) return
 
@@ -376,5 +378,7 @@ export const MonthView: React.FC<MonthViewProps> = ({
     </div>
   )
 }
+
+export const MonthView = React.memo(MonthPage, samePageProps)
 
 export default MonthView

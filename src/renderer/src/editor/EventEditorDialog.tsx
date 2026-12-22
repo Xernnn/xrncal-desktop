@@ -42,6 +42,8 @@ import {
 import { TitleSuggestInput } from './TitleSuggestInput'
 import { LocationSuggestInput } from './LocationSuggestInput'
 import { EmojiPicker } from './EmojiPicker'
+import type { EventEditorDraftPreview } from './draft-preview'
+import AlarmField from './AlarmField'
 import { ReminderListField } from './ReminderListField'
 import { useDisplayPreferences } from '../context/DisplayPreferencesContext'
 import { zoneForEditing, zonePickerOptions } from '../lib/time-zones'
@@ -61,6 +63,7 @@ import {
   repeatPresetFor,
   weekdayInMonth
 } from '@shared/monthly-weekday'
+import type { EventAlarm } from '@shared/event-alarm'
 import { matchEventTemplates, templateFromEvent, templateTimes, type EventTemplate } from '@shared/event-templates'
 
 export interface EventEditorInitialData {
@@ -76,36 +79,6 @@ export interface EventEditorInitialData {
   /** A new event started from a template (the Create menu): its title,
    *  calendar, colour, place, reminders and length, on initialStart's day. */
   template?: EventTemplate
-}
-
-/** Live snapshot of a not-yet-saved new event, so the calendar behind the dialog can
- *  paint a preview at the exact slot/color the form currently holds. No title:
- *  the preview draws none, and carrying it re-rendered the whole calendar behind
- *  the editor on every keystroke typed into it. */
-export interface EventEditorDraftPreview {
-  start: DateTime
-  end: DateTime
-  allDay: boolean
-  color: string
-}
-
-/**
- * The preview to draw next: the one already drawn while what it shows is the
- * same, so a form change that moves nothing on the grid (a title, notes, a
- * guest) leaves the calendar behind the editor alone - React skips a state
- * update to the same object.
- */
-export function keepDraftPreview(
-  drawn: EventEditorDraftPreview | null,
-  next: EventEditorDraftPreview | null
-): EventEditorDraftPreview | null {
-  if (!drawn || !next) return next ?? null
-  const same =
-    drawn.allDay === next.allDay &&
-    drawn.color === next.color &&
-    drawn.start.toMillis() === next.start.toMillis() &&
-    drawn.end.toMillis() === next.end.toMillis()
-  return same ? drawn : next
 }
 
 /** Mounted only while open, and anew for each opening (App keys it), so the
@@ -655,6 +628,10 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
   const [reminders, setReminders] = useState<EventReminder[] | null>(initial.reminders)
   const [remindersTouched, setRemindersTouched] = useState<boolean>(false)
   const remindersTouchedRef = useRef(false)
+  // The alarm the phone rings (event-alarm.ts): a date's own, else its series'.
+  const [alarm, setAlarm] = useState<EventAlarm | null>(data?.event?.alarm ?? null)
+  const [alarmTouched, setAlarmTouched] = useState(false)
+  const alarmTouchedRef = useRef(false)
   const [rsvpBusy, setRsvpBusy] = useState(false)
 
   const [isDirty, setIsDirty] = useState<boolean>(false)
@@ -695,6 +672,11 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
             : loaded
         )
         if (!remindersTouchedRef.current) setReminders(res.event.reminders ?? null)
+        if (!alarmTouchedRef.current) {
+          const date = data?.occurrence?.originalStartUtc
+          const own = date ? res.exceptions.find((ex) => ex.originalStartUtc === date)?.alarm : undefined
+          setAlarm((own !== undefined ? own : res.event.alarm) ?? null)
+        }
         setAttendeesLoaded(true)
         setStored(res.event)
       })
@@ -1075,6 +1057,13 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
     setIsDirty(true)
   }
 
+  const changeAlarm = (next: EventAlarm | null) => {
+    setAlarm(next)
+    setAlarmTouched(true)
+    alarmTouchedRef.current = true
+    setIsDirty(true)
+  }
+
   const handleAddAttendee = () => {
     const email = attendeeInput.trim()
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return
@@ -1108,6 +1097,13 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
   const shownPreset = repeatPresetFor(recurrencePreset, repeatStart)
 
   const selectedCalendar = (calendars || []).find((c) => c.id === calendarId)
+
+  // Only a CalDAV calendar reaches the phone, whose clock app does the ringing,
+  // and an all-day event has no time to count back from.
+  const canHaveAlarm =
+    !allDay &&
+    !isLunarYearly &&
+    accounts?.find((a) => a.id === selectedCalendar?.accountId)?.type === 'caldav'
 
   // What the event rings with as the form stands, and the defaults for it.
   const reminderDefaults: ReminderDefaults = { timed: defaultReminderMinutes, allDay: defaultAllDayReminderMinutes }
@@ -1226,7 +1222,8 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
       // An edit that leaves reminders alone does not send them, so a sync
       // that changed them meanwhile is not undone. A new event is saved with
       // what it shows: the defaults, unless others were picked.
-      reminders: isEditing && !remindersTouched ? undefined : shownReminders
+      reminders: isEditing && !remindersTouched ? undefined : shownReminders,
+      alarm: canHaveAlarm && (alarmTouched || !isEditing) ? alarm : undefined
     }
 
     onSave({
@@ -1776,6 +1773,12 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
                 }
               />
             </FormRow>
+
+            {canHaveAlarm && (
+              <FormRow label={t('alarm.label')} divider>
+                <AlarmField alarm={alarm} onChange={changeAlarm} />
+              </FormRow>
+            )}
 
             <FormRow label={t('editor.location')} divider>
               <LocationSuggestInput

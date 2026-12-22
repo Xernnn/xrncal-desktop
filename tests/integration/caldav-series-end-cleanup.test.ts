@@ -195,7 +195,8 @@ describe("a series' changed dates past its end, cleaned off Radicale once", () =
   })
 
   it('puts down only the series with a changed date on or after their end, at the upgrade', () => {
-    db.exec('DELETE FROM schema_migrations WHERE version = 35; DROP TABLE series_end_cleanup;')
+    db.exec(`DELETE FROM schema_migrations WHERE version >= 35; DROP TABLE series_end_cleanup;
+      ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm;`)
     runMigrations(db)
     expect(flagged()).toEqual(['book-club', 'cello', 'choir', 'piano', 'tennis'])
   })

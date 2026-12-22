@@ -820,6 +820,37 @@ WHERE a.type = 'caldav'
   AND replace(substr(x.original_start_utc, 1, 10), '-', '') >= substr(e.rrule, instr(upper(e.rrule), 'UNTIL=') + 6, 8);
 `
 
+/**
+ * An event's alarm (event-alarm.ts), which the phone has written since its
+ * 1.10.0: JSON, 'none', or NULL while it is not known - and on an exception,
+ * NULL is the series'. Nothing is filled in here, since an UPDATE re-indexes
+ * every row it touches: a calendar whose stored server copies hold an alarm is
+ * read again at the next sync, and no other needs to be.
+ */
+export const MIGRATION_036_SQL = `
+ALTER TABLE events ADD COLUMN alarm TEXT;
+ALTER TABLE event_exceptions ADD COLUMN alarm TEXT;
+
+UPDATE sync_state SET sync_token = NULL
+WHERE calendar_id IN (
+  SELECT e.calendar_id FROM events e JOIN event_sources s ON s.event_id = e.id
+  WHERE instr(upper(s.ics), 'X-XRNCAL-ALARM') > 0
+);
+`
+
+/**
+ * What a view reads, found directly. A week was looked for among every event
+ * of its calendars, on each page turned and by the reminder check twice a
+ * minute: single events are found by when they end now, and the series, few
+ * beside them, by being series.
+ */
+export const MIGRATION_037_SQL = `
+CREATE INDEX IF NOT EXISTS idx_events_single_range ON events (dtend_utc, dtstart_utc)
+  WHERE rrule IS NULL AND lunar_rule IS NULL AND is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_events_series ON events (calendar_id)
+  WHERE (rrule IS NOT NULL OR lunar_rule IS NOT NULL) AND is_deleted = 0;
+`
+
 /** Every migration in order: the one at index i is version i + 1. */
 const MIGRATIONS: readonly string[] = [
   MIGRATION_001_SQL,
@@ -856,7 +887,9 @@ const MIGRATIONS: readonly string[] = [
   MIGRATION_032_SQL,
   MIGRATION_033_SQL,
   MIGRATION_034_SQL,
-  MIGRATION_035_SQL
+  MIGRATION_035_SQL,
+  MIGRATION_036_SQL,
+  MIGRATION_037_SQL
 ]
 
 /** The newest migration this build knows: a restore refuses a backup made by

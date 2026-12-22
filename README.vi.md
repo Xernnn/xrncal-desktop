@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.6.0-5865F2?style=flat-square" alt="Phiên bản 1.6.0">
+  <img src="https://img.shields.io/badge/version-1.7.0-5865F2?style=flat-square" alt="Phiên bản 1.7.0">
   <img src="https://img.shields.io/badge/Windows-10%2F11-1A73E8?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Linux-AppImage-34C77B?style=flat-square" alt="Linux">
   <img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square" alt="Electron">
@@ -143,7 +143,7 @@ Giao diện và cách dùng của xrncal theo One Calendar (Code Spark), app kh�
 
 ## Cài đặt
 
-Chưa có bản release nào: phiên bản 1.6.0 đã nằm trong `package.json`, và workflow release đã sẵn sàng. Trong lúc chờ, hãy [tự build](#tự-build).
+Chưa có bản release nào: phiên bản 1.7.0 đã nằm trong `package.json`, và workflow release đã sẵn sàng. Trong lúc chờ, hãy [tự build](#tự-build).
 
 Bản release sẽ nằm ở **[Releases](https://github.com/Xernnn/xrncal-desktop/releases/latest)**, gồm:
 
@@ -300,6 +300,7 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 - Vẫn chạy ở khay hệ thống khi đóng cửa sổ, và có thể khởi động cùng máy, nên nhắc nhở luôn kêu (`Ctrl+Q` để thoát)
 - Cửa sổ mini luôn-trên-cùng từ khay hệ thống
 - Nhắc nhở cho từng sự kiện (kể cả cả ngày), có nút Tham gia và báo lại bằng một cú bấm theo thời gian chọn trong Cài đặt (5 phút đến 1 giờ, mặc định 10 như trên điện thoại); báo lại và các thẻ nhắc đang hiện vẫn còn sau khi khởi động lại
+- Báo thức cho sự kiện trong lịch CalDAV: kêu đến khi bạn tắt, trên điện thoại (qua xrncal cho Android), đồng hồ hoặc cả hai; một ngày của chuỗi lặp có thể đặt riêng
 - Theme sáng / tối / theo hệ thống, màu nhấn, và ảnh nền (bốn ảnh có sẵn, hoặc ảnh của bạn) có làm mờ và làm tối
 - Tìm kiếm không cần gõ dấu ("hop" ra "họp"), gợi ý tiêu đề từ lịch sử của bạn
 - Ô Địa điểm gợi ý những nơi bạn đã dùng khi đang gõ, không cần gõ dấu ("ca phe" ra "Cà phê")

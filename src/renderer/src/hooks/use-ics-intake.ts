@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OpenedIcsFile } from '@shared/ipc-contract'
-import { readIcsFiles } from '../components/ImportIcsDialog'
+import { readIcsFiles } from '../lib/read-ics-files'
 import { toast } from '../components/ui'
 
 /**

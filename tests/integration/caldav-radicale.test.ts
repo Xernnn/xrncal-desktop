@@ -326,6 +326,53 @@ describe('CalDAV against Radicale', () => {
     expect([holiday.dtstart_utc.slice(0, 10), holiday.dtend_utc.slice(0, 10), holiday.all_day]).toEqual(['2026-12-24', '2026-12-26', 1])
   })
 
+  it("carries an alarm, a date's own one too, and takes the phone's change to it", async () => {
+    const alarmOf = (d: Device) => {
+      const { event, exceptions } = d.events.getEventById(
+        d.db.prepare("SELECT id FROM events WHERE title = 'Standup'").get<{ id: string }>()!.id
+      )!
+      return [event.alarm, exceptions.find((ex) => !ex.isCancelled)?.alarm]
+    }
+    laptop.events.updateEvent(standup, { alarm: { minutesBefore: 60, place: 'phone' } })
+    laptop.events.updateRecurringScope({
+      masterEventId: standup,
+      originalStartUtc: '2026-12-14T02:00:00.000Z',
+      scope: 'this',
+      updateInput: { alarm: { minutesBefore: 90, place: 'both' } }
+    })
+    await laptop.sync()
+    const href = laptop.row(standup)!.provider_event_id!
+    const { ics, etag } = await onServer(href)
+    expect(ics.match(/X-XRNCAL-ALARM[^\r\n]*/g)).toEqual([
+      'X-XRNCAL-ALARM;X-RINGS=PHONE:-PT1H',
+      'X-XRNCAL-ALARM;X-RINGS=BOTH:-PT1H30M'
+    ])
+    await desktop.sync()
+    expect(alarmOf(desktop)).toEqual([
+      { minutesBefore: 60, place: 'phone' },
+      { minutesBefore: 90, place: 'both' }
+    ])
+
+    // The phone turns the series' off and moves the date's to the watch.
+    const edited = ics.replace(/X-XRNCAL-ALARM;X-RINGS=PHONE:-PT1H\r?\n/, '').replace('X-RINGS=BOTH:-PT1H30M', 'X-RINGS=WATCH:-PT15M')
+    const put = await dav('PUT', href, edited, { 'Content-Type': 'text/calendar; charset=utf-8', 'If-Match': etag! })
+    expect(put.status).toBeLessThan(300)
+    await laptop.sync()
+    await desktop.sync()
+    for (const d of [laptop, desktop]) expect(alarmOf(d)).toEqual([null, { minutesBefore: 15, place: 'watch' }])
+
+    // Taken off here, it goes from the server.
+    laptop.events.updateRecurringScope({
+      masterEventId: standup,
+      originalStartUtc: '2026-12-14T02:00:00.000Z',
+      scope: 'this',
+      updateInput: { alarm: null }
+    })
+    await laptop.sync()
+    expect((await onServer(href)).ics).not.toContain('X-XRNCAL-ALARM')
+    await desktop.sync()
+  })
+
   it('brings a deleted occurrence back everywhere when the delete is undone after it synced', async () => {
     laptop.events.restoreOccurrence(standup, '2026-12-21T02:00:00.000Z')
     await laptop.sync()

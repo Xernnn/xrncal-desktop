@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useLayoutEffect, useMemo, useCallback, useState } from 'react'
+import React, { useRef, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import HourGutter from '../components/HourGutter'
 import { DateTime } from 'luxon'
@@ -16,9 +16,10 @@ import { layoutTimedSegments } from '../dnd/layout-timed-events'
 import { layoutAllDayEvents } from '../dnd/layout-allday-events'
 import { useEventResize } from '../dnd/use-event-resize'
 import { useSlotDragSelect } from '../dnd/use-slot-drag-select'
-import { useWheelNavigation } from '../hooks/use-wheel-navigation'
+import { useHoursScroll, type HoursScroll } from '../hooks/use-hours-scroll'
+import { samePageProps } from '../lib/same-page-props'
 import { useDisplayPreferences, HOUR_HEIGHT_BY_SIZE } from '../context/DisplayPreferencesContext'
-import type { EventEditorDraftPreview } from '../editor/EventEditorDialog'
+import type { EventEditorDraftPreview } from '../editor/draft-preview'
 import { useToday } from '../hooks/use-now'
 import NowLine from '../components/NowLine'
 import { weekdayShortLabel } from '../i18n/weekday-labels'
@@ -42,8 +43,8 @@ interface WeekViewProps {
   onDeleteOccurrence?: (occ: ExpandedOccurrence) => void
   onSelectSlot?: (start: DateTime, end: DateTime, meta?: { clientX?: number; allDay?: boolean }) => void
   onGoToday?: () => void
-  onPrevWeek?: () => void
-  onNextWeek?: () => void
+  /** Where the hours are scrolled to, shared by the pages. */
+  hoursScroll?: HoursScroll
   onDragStart?: (e: React.DragEvent, occ: ExpandedOccurrence, segment?: TimedSegment) => void
   onDragEnd?: () => void
   onDragOverTarget?: (target: CalendarDropTarget) => void
@@ -89,7 +90,7 @@ function withResizePreview(
   return occurrences.map((occ) => (occ.id === preview.occId ? { ...occ, startUtc, endUtc } : occ))
 }
 
-export const WeekView: React.FC<WeekViewProps> = ({
+const WeekPage: React.FC<WeekViewProps> = ({
   anchorDate,
   occurrences,
   showLunar,
@@ -103,8 +104,7 @@ export const WeekView: React.FC<WeekViewProps> = ({
   onDeleteOccurrence,
   onSelectSlot,
   onGoToday,
-  onPrevWeek,
-  onNextWeek,
+  hoursScroll,
   onDragStart,
   onDragEnd,
   onDragOverTarget,
@@ -124,19 +124,6 @@ export const WeekView: React.FC<WeekViewProps> = ({
 
   const today = useToday()
   const weekStartKey = weekSpanDays(anchorDate, firstDayOfWeek, weekSpan)[0].toISODate()
-  const previousWeekStart = useRef(weekStartKey)
-  const [slideDirection, setSlideDirection] = useState<'previous' | 'next' | null>(null)
-
-  useLayoutEffect(() => {
-    const previous = previousWeekStart.current
-    previousWeekStart.current = weekStartKey
-    if (!previous || !weekStartKey || previous === weekStartKey) return
-
-    setSlideDirection(weekStartKey < previous ? 'previous' : 'next')
-    const timer = window.setTimeout(() => setSlideDirection(null), 220)
-    return () => window.clearTimeout(timer)
-  }, [weekStartKey])
-
   const weekDays = useMemo(() => {
     const start = DateTime.fromFormat(weekStartKey ?? '', 'yyyy-MM-dd').startOf('day')
     return Array.from({ length: weekSpanLength(weekSpan) }, (_, i) => start.plus({ days: i }))
@@ -162,29 +149,28 @@ export const WeekView: React.FC<WeekViewProps> = ({
     onComplete: (start, end, meta) => onSelectSlot?.(start, end, meta)
   })
 
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = dayStartHour * HOUR_HEIGHT
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Horizontal two-finger swipes navigate weeks anywhere in this view.
-  // Vertical movement is left to the hour and all-day scrollers.
-  const handleWheel = useWheelNavigation({
-    onPrev: onPrevWeek,
-    onNext: onNextWeek,
-    horizontalOnly: true
-  })
+  useHoursScroll(scrollRef, hoursScroll, dayStartHour * HOUR_HEIGHT)
 
   // Memoized so the all-day layout below is only redone when the events (or a
   // resize in progress) change - a new array every render defeated its memo.
   const displayOccurrences = useMemo(() => withResizePreview(occurrences, preview), [occurrences, preview])
   const allDayOccurrences = useMemo(() => displayOccurrences.filter((o) => o.allDay), [displayOccurrences])
-  const timedOccurrences = displayOccurrences.filter((o) => !o.allDay)
   const hours = Array.from({ length: 24 }, (_, i) => i)
-  const shownDays = { first: weekDays[0], last: weekDays[weekDays.length - 1] }
-  const timedSegments = timedOccurrences.flatMap((occ) => segmentTimedOccurrence(occ, shownDays))
+  // Each day's blocks, laid out again only when its events change - not on
+  // every hover of a drag or keystroke of a draft.
+  const timedLayoutsByDay = useMemo(() => {
+    const shownDays = { first: weekDays[0], last: weekDays[weekDays.length - 1] }
+    const byDay = new Map<string, TimedSegment[]>()
+    for (const occ of displayOccurrences) {
+      if (occ.allDay) continue
+      for (const segment of segmentTimedOccurrence(occ, shownDays)) {
+        const list = byDay.get(segment.dateKey)
+        if (list) list.push(segment)
+        else byDay.set(segment.dateKey, [segment])
+      }
+    }
+    return new Map([...byDay].map(([day, segments]) => [day, layoutTimedSegments(segments, HOUR_HEIGHT)]))
+  }, [displayOccurrences, weekDays, HOUR_HEIGHT])
 
   const allDayLayouts = useMemo(
     () => layoutAllDayEvents(allDayOccurrences, weekDays),
@@ -223,15 +209,7 @@ export const WeekView: React.FC<WeekViewProps> = ({
     return { topPos: (startMin / 60) * HOUR_HEIGHT, height: ((endMin - startMin) / 60) * HOUR_HEIGHT }
   }
   return (
-    <div
-      onWheel={handleWheel}
-      className="relative flex h-full w-full min-w-0 flex-col overflow-hidden bg-surface select-none"
-    >
-      <div
-        className={`relative flex h-full w-full min-w-0 flex-col ${
-        slideDirection === 'previous' ? 'gc-week-enter-previous' : slideDirection === 'next' ? 'gc-week-enter-next' : ''
-      }`}
-      >
+    <div className="relative flex h-full w-full min-w-0 flex-col overflow-hidden bg-surface select-none">
       {/* The header band: day names, then the all-day strip. Each reserves the
           same scrollbar gutter as the hour grid below, so all three line up
           column for column - and the strip, which scrolls once it holds more
@@ -287,13 +265,16 @@ export const WeekView: React.FC<WeekViewProps> = ({
                     {monthChanged ? day.toFormat('dd/MM') : day.toFormat('dd')}
                   </span>
                   {showLunar && (
-                    <LunarLabel
-                      day={day.day}
-                      month={day.month}
-                      year={day.year}
-                      forceMonth={day.hasSame(weekDays[0], 'day')}
-                      className="mt-1 leading-none"
-                    />
+                    // As high with mùng 1's chip as without: the hours of two weeks side by side line up.
+                    <span className="mt-1 flex h-[15px] items-center">
+                      <LunarLabel
+                        day={day.day}
+                        month={day.month}
+                        year={day.year}
+                        forceMonth={day.hasSame(weekDays[0], 'day')}
+                        className="leading-none"
+                      />
+                    </span>
                   )}
                 </div>
               )
@@ -408,8 +389,7 @@ export const WeekView: React.FC<WeekViewProps> = ({
             {weekDays.map((day) => {
               const isToday = day.hasSame(today, 'day')
               const dayKey = day.toFormat('yyyy-MM-dd')
-              const daySegments = timedSegments.filter((segment) => segment.dateKey === dayKey)
-              const timedLayouts = layoutTimedSegments(daySegments, HOUR_HEIGHT)
+              const timedLayouts = timedLayoutsByDay.get(dayKey) ?? []
 
               return (
                 <div
@@ -506,9 +486,11 @@ export const WeekView: React.FC<WeekViewProps> = ({
       {slotPreview && (
         <ResizeTimeTooltip label={slotPreview.label} x={slotPreview.clientX} y={slotPreview.clientY} />
       )}
-      </div>
     </div>
   )
 }
+
+/** Memoised: a page beside the one shown, or an unchanged one, is not drawn again. */
+export const WeekView = React.memo(WeekPage, samePageProps)
 
 export default WeekView

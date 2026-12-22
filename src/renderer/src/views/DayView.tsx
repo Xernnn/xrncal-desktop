@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useCallback } from 'react'
+import React, { useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { allDayCoversDate } from '@shared/all-day'
 import { sortOccurrencesWithinDay } from '@shared/occurrence-order'
@@ -16,9 +16,11 @@ import { minutesFromPointer, prepareDropEvent, type CalendarDropTarget } from '.
 import { layoutTimedSegments } from '../dnd/layout-timed-events'
 import { useEventResize } from '../dnd/use-event-resize'
 import { useSlotDragSelect } from '../dnd/use-slot-drag-select'
+import { useHoursScroll, type HoursScroll } from '../hooks/use-hours-scroll'
 import { useWheelNavigation } from '../hooks/use-wheel-navigation'
+import { samePageProps } from '../lib/same-page-props'
 import { useDisplayPreferences, HOUR_HEIGHT_BY_SIZE } from '../context/DisplayPreferencesContext'
-import type { EventEditorDraftPreview } from '../editor/EventEditorDialog'
+import type { EventEditorDraftPreview } from '../editor/draft-preview'
 import { useToday } from '../hooks/use-now'
 import NowLine from '../components/NowLine'
 import { allDayStrip, allDayStripMaxHeight, type AllDayStripMetrics } from '../lib/all-day-strip'
@@ -36,7 +38,9 @@ interface DayViewProps {
   previewSlot?: EventEditorDraftPreview | null
   onSelectOccurrence?: (occ: ExpandedOccurrence) => void
   onSelectSlot?: (start: DateTime, end: DateTime, meta?: { clientX?: number; allDay?: boolean }) => void
-  /** Wheel / trackpad past the threshold steps a day, as in the other views. */
+  /** Where the hours are scrolled to, shared by the pages. */
+  hoursScroll?: HoursScroll
+  /** A wheel over the header steps a day. */
   onPrevDay?: () => void
   onNextDay?: () => void
   onDragStart?: (e: React.DragEvent, occ: ExpandedOccurrence, segment?: TimedSegment) => void
@@ -56,7 +60,7 @@ const DAY_ALL_DAY_METRICS: AllDayStripMetrics = {
   extra: 2 * DAY_ALL_DAY_PADDING
 }
 
-export const DayView: React.FC<DayViewProps> = ({
+const DayPage: React.FC<DayViewProps> = ({
   anchorDate,
   occurrences,
   showLunar,
@@ -66,6 +70,7 @@ export const DayView: React.FC<DayViewProps> = ({
   previewSlot,
   onSelectOccurrence,
   onSelectSlot,
+  hoursScroll,
   onPrevDay,
   onNextDay,
   onDragStart,
@@ -81,9 +86,8 @@ export const DayView: React.FC<DayViewProps> = ({
   const navigationAreaRef = useRef<HTMLDivElement>(null)
   const allDayAreaRef = useRef<HTMLDivElement>(null)
 
-  // Vertical navigation lives on the date header and all-day row; horizontal
-  // touchpad swipes navigate from anywhere. The hour grid keeps vertical
-  // scrolling for its 24 hours.
+  // Up and down navigates on the date header and all-day row; the hour grid
+  // keeps it for scrolling its 24 hours.
   const handleWheel = useWheelNavigation({
     onPrev: onPrevDay,
     onNext: onNextDay,
@@ -121,11 +125,7 @@ export const DayView: React.FC<DayViewProps> = ({
     onComplete: (start, end, meta) => onSelectSlot?.(start, end, meta)
   })
 
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = dayStartHour * HOUR_HEIGHT
-    }
-  }, [anchorDate, dayStartHour, HOUR_HEIGHT])
+  useHoursScroll(scrollRef, hoursScroll, dayStartHour * HOUR_HEIGHT)
 
   const displayOccurrences = preview
     ? occurrences.map((occ) => {
@@ -368,5 +368,7 @@ export const DayView: React.FC<DayViewProps> = ({
     </div>
   )
 }
+
+export const DayView = React.memo(DayPage, samePageProps)
 
 export default DayView

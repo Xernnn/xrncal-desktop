@@ -3,11 +3,11 @@ import { DateTime } from 'luxon'
 import {
   editorReminders,
   initialForm,
-  keepDraftPreview,
   repeatRule,
   repeatUpdate,
   textFieldUpdate
 } from '../src/renderer/src/editor/EventEditorDialog'
+import { keepDraftPreview } from '../src/renderer/src/editor/draft-preview'
 import type { Calendar, CalendarEvent, ExpandedOccurrence } from '../src/shared/event-model'
 
 const calendar = (id: string, extra: Partial<Calendar> = {}): Calendar => ({

@@ -30,10 +30,10 @@ import {
   serializeEventTemplates,
   type EventTemplate
 } from '@shared/event-templates'
-import { useVisibleRange } from './hooks/use-visible-range'
+import { getVisibleRange, useVisibleRange } from './hooks/use-visible-range'
 import { useTheme } from './hooks/use-theme'
 import { useQueryRange } from './hooks/use-query-range'
-import { useCalendarData } from './hooks/use-calendar-data'
+import { rangeKeyOf, useCalendarData } from './hooks/use-calendar-data'
 import { useUndoStack } from './hooks/use-undo-stack'
 import { useEventCommands } from './hooks/use-event-commands'
 import { useLastPointer } from './hooks/use-last-pointer'
@@ -43,26 +43,21 @@ import { useIcsIntake } from './hooks/use-ics-intake'
 import { useAppLinks } from './hooks/use-app-links'
 import { useCalendarContextMenu } from './hooks/use-calendar-context-menu'
 import { useKeyCommands } from './hooks/use-key-commands'
+import { useStableHandlers } from './hooks/use-stable-handlers'
+import type { HoursScroll } from './hooks/use-hours-scroll'
+import SwipePager, { type PagerAxis } from './components/SwipePager'
+import { loadedLater } from './components/loaded-later'
 import MonthView from './views/MonthView'
 import WeekView from './views/WeekView'
 import DayView from './views/DayView'
 import YearView from './views/YearView'
 import ListView from './views/ListView'
-import EventEditorDialog, {
-  keepDraftPreview,
-  type EventEditorInitialData,
-  type EventEditorDraftPreview
-} from './editor/EventEditorDialog'
+import type { EventEditorInitialData } from './editor/EventEditorDialog'
+import { keepDraftPreview, type EventEditorDraftPreview } from './editor/draft-preview'
 import RecurringScopeDialog from './editor/RecurringScopeDialog'
 import DropActionPopover from './dnd/DropActionPopover'
-import AccountsDialog from './components/accounts/AccountsDialog'
 import type { AccountsView } from './components/accounts/accounts-nav'
-import SearchPaletteModal from './components/SearchPaletteModal'
-import JumpToDateDialog from './components/JumpToDateDialog'
-import SettingsPanel, { type SettingsSection } from './components/SettingsPanel'
-import KeyboardShortcutsModal from './components/KeyboardShortcutsModal'
-import PrintDialog from './print/PrintDialog'
-import SyncConflictsModal from './components/SyncConflictsModal'
+import type { SettingsSection } from './components/SettingsPanel'
 import ReminderStack from './components/ReminderStack'
 import AppHeader from './components/shell/AppHeader'
 import AppSidebar from './components/shell/AppSidebar'
@@ -70,10 +65,45 @@ import { useEventDnD } from './dnd/use-event-dnd'
 import { NotionToaster, toast, showFriendlyError, showSyncResult, ContextMenu } from './components/ui'
 import { DisplayPreferencesProvider, displayPreferencesOf } from './context/DisplayPreferencesContext'
 import { SettingsProvider, useSettings, useSettingsState } from './context/SettingsContext'
-import ImportIcsDialog from './components/ImportIcsDialog'
-import WelcomeDialog, { type WelcomeNext } from './components/WelcomeDialog'
+import type { WelcomeNext } from './components/WelcomeDialog'
 
 export type { CalendarViewType }
+
+// The calendar comes first: what opens over it is loaded once that is up
+// (preloadDialogs), or when it is asked for sooner.
+const EventEditorDialog = loadedLater(() => import('./editor/EventEditorDialog'))
+const SearchPaletteModal = loadedLater(() => import('./components/SearchPaletteModal'), (p) => p.isOpen)
+const SettingsPanel = loadedLater(() => import('./components/SettingsPanel'), (p) => p.isOpen)
+const AccountsDialog = loadedLater(() => import('./components/accounts/AccountsDialog'), (p) => p.isOpen)
+const JumpToDateDialog = loadedLater(() => import('./components/JumpToDateDialog'))
+const KeyboardShortcutsModal = loadedLater(() => import('./components/KeyboardShortcutsModal'), (p) => p.isOpen)
+const PrintDialog = loadedLater(() => import('./print/PrintDialog'))
+const SyncConflictsModal = loadedLater(() => import('./components/SyncConflictsModal'), (p) => p.isOpen)
+const ImportIcsDialog = loadedLater(() => import('./components/ImportIcsDialog'), (p) => Boolean(p.files))
+const WelcomeDialog = loadedLater(() => import('./components/WelcomeDialog'), (p) => p.isOpen)
+
+/** One at a time, whenever the page has nothing to do. */
+async function preloadDialogs(): Promise<void> {
+  for (const dialog of [
+    EventEditorDialog,
+    SearchPaletteModal,
+    SettingsPanel,
+    AccountsDialog,
+    JumpToDateDialog,
+    KeyboardShortcutsModal,
+    PrintDialog,
+    SyncConflictsModal,
+    ImportIcsDialog
+  ]) {
+    await new Promise((resolve) => requestIdleCallback(resolve, { timeout: 2000 }))
+    // A failure shows when the dialog is opened, which tries again.
+    await dialog.preload().catch(() => undefined)
+  }
+}
+
+/** The views drawn as pages that follow a swipe. */
+type PagedView = 'day' | 'week' | 'month'
+const isPaged = (view: CalendarViewType): view is PagedView => view === 'day' || view === 'week' || view === 'month'
 
 /** The dialog's start when nothing more specific was asked for; stable so it never resets the stack. */
 const ACCOUNTS_LIST: AccountsView[] = [{ name: 'list' }]
@@ -143,7 +173,19 @@ const CalendarApp: React.FC = () => {
   const visibleRange = useVisibleRange(anchorDate, currentView, i18n.language, firstDayOfWeek, weekSpan)
   const { queryRange, extendList } = useQueryRange(anchorDate, currentView, visibleRange)
   // Held back until the settings are in: the week start decides the range.
-  const data = useCalendarData(queryRange, ready)
+  const rangeOf = useCallback(
+    (anchor: DateTime) => getVisibleRange(anchor, currentView, i18n.language, firstDayOfWeek, weekSpan),
+    [currentView, i18n.language, firstDayOfWeek, weekSpan]
+  )
+  const neighbourOf = useCallback(
+    (anchor: DateTime, direction: 1 | -1) => stepAnchor(anchor, currentView, direction, weekSpan),
+    [currentView, weekSpan]
+  )
+  const neighbours = useMemo(
+    () => (isPaged(currentView) ? [rangeOf(neighbourOf(anchorDate, 1)), rangeOf(neighbourOf(anchorDate, -1))] : undefined),
+    [currentView, anchorDate, rangeOf, neighbourOf]
+  )
+  const data = useCalendarData(queryRange, ready, neighbours)
   const { calendars, accounts, occurrences, conflicts, reload } = data
   const undo = useUndoStack(reload)
   const { clientXOf, lastX } = useLastPointer()
@@ -154,6 +196,10 @@ const CalendarApp: React.FC = () => {
   const ics = useIcsIntake()
   const icsInputRef = useRef<HTMLInputElement>(null)
 
+  // The first view is simply there; one changed to fades in.
+  const [firstView, setFirstView] = useState<CalendarViewType | null>(currentView)
+  if (firstView && firstView !== currentView) setFirstView(null)
+
   // Which occurrence the keyboard cursor is sitting on, found again whenever
   // the occurrences are read again (see refindSelection) - while rendering, so
   // the cursor never points at an occurrence that has just gone.
@@ -163,6 +209,10 @@ const CalendarApp: React.FC = () => {
     setSelectionReadFrom(occurrences)
     setSelection((prev) => refindSelection(prev, occurrences))
   }
+
+  useEffect(() => {
+    if (ready) void preloadDialogs()
+  }, [ready])
 
   useEffect(() => {
     const api = window.xrncal?.app
@@ -521,6 +571,83 @@ const CalendarApp: React.FC = () => {
   // it. Week view's columns carry day numbers but not the month, which is what
   // the bar says there.
   const weekDays = weekSpanDays(anchorDate, firstDayOfWeek, weekSpan)
+
+  // Pages: what each draws comes from the read for its own dates, so the one a
+  // swipe pulls in has its events on it already. The page not shown takes no
+  // part in dragging, the cursor or a draft.
+  const hoursScroll: HoursScroll = useRef<number | null>(null)
+  const pagerAxis = useRef<PagerAxis>('x')
+  const pageKeyOf = useCallback((anchor: DateTime) => rangeKeyOf(rangeOf(anchor)), [rangeOf])
+  /** A wheel over Month moves up and down, and so does the month it brings. */
+  const stepUpright = (direction: 1 | -1): void => {
+    pagerAxis.current = 'y'
+    page(direction)
+  }
+  const on = useStableHandlers({
+    selectDate: (date: DateTime) => openEditorForDate(date, lastX()),
+    selectSlot: (start: DateTime, end: DateTime, meta?: { clientX?: number; allDay?: boolean }) =>
+      openEditorForSlot(start, end, meta?.allDay, meta?.clientX),
+    selectOccurrence: handleSelectOccurrence,
+    deleteOccurrence: handleQuickDeleteOccurrence,
+    today: handleToday,
+    prev: handlePrev,
+    next: handleNext,
+    monthUp: () => stepUpright(-1),
+    monthDown: () => stepUpright(1),
+    dragStart: handleDragStart,
+    dragEnd: handleDragEnd,
+    dragOver: handleDragOverTarget,
+    drop: handleDropOnDate,
+    dropAllDay: handleWeekAllDayDrop,
+    resize: handleResizeCommit,
+    resizeEnd: markPointerBusyEnd
+  })
+  const renderPage = (view: PagedView, anchor: DateTime, active: boolean): React.ReactNode => {
+    const shared = {
+      anchorDate: anchor,
+      occurrences: active ? occurrences : data.occurrencesIn(rangeOf(anchor)),
+      showLunar: settings.showLunar,
+      onSelectOccurrence: on.selectOccurrence,
+      draggedOccurrenceId: active ? draggedOccurrence?.id : undefined,
+      selectedOccurrenceId: active ? selection?.occurrenceId : undefined,
+      dropTarget: active ? dropTarget : null,
+      onDragStart: on.dragStart,
+      onDragEnd: on.dragEnd,
+      onDragOverTarget: on.dragOver,
+      onDropOnDate: on.drop
+    }
+    if (view === 'month') {
+      return (
+        <MonthView
+          {...shared}
+          showWeekNumbers={settings.showWeekNumbers}
+          onSelectDate={on.selectDate}
+          onPrevMonth={on.monthUp}
+          onNextMonth={on.monthDown}
+        />
+      )
+    }
+    const hourGrid = {
+      ...shared,
+      previewSlot: active ? draftPreview : null,
+      hoursScroll,
+      onSelectSlot: on.selectSlot,
+      onResizeCommit: on.resize,
+      onResizeBusyEnd: on.resizeEnd
+    }
+    if (view === 'day') return <DayView {...hourGrid} onPrevDay={on.prev} onNextDay={on.next} />
+    return (
+      <WeekView
+        {...hourGrid}
+        showWeekNumbers={settings.showWeekNumbers}
+        weekSpan={weekSpan}
+        onDeleteOccurrence={on.deleteOccurrence}
+        onGoToday={on.today}
+        onDropOnAllDayLane={on.dropAllDay}
+      />
+    )
+  }
+
   const appHeader = (
     <AppHeader
       title={
@@ -649,72 +776,17 @@ const CalendarApp: React.FC = () => {
 
         <main key={zoneMoves} className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-surface">
 
-          {currentView === 'month' && (
-            <MonthView
-              anchorDate={anchorDate}
-              occurrences={occurrences}
-              showLunar={settings.showLunar}
-              showWeekNumbers={settings.showWeekNumbers}
-              onSelectDate={(date) => openEditorForDate(date, lastX())}
-              onSelectOccurrence={handleSelectOccurrence}
-              onPrevMonth={handlePrev}
-              onNextMonth={handleNext}
-              draggedOccurrenceId={draggedOccurrence?.id}
-              selectedOccurrenceId={selection?.occurrenceId}
-              dropTarget={dropTarget}
-              onDragStart={handleDragStart}
-              onDragEnd={handleDragEnd}
-              onDragOverTarget={handleDragOverTarget}
-              onDropOnDate={handleDropOnDate}
-            />
-          )}
-
-          {currentView === 'week' && (
-            <WeekView
-              anchorDate={anchorDate}
-              occurrences={occurrences}
-              showLunar={settings.showLunar}
-              showWeekNumbers={settings.showWeekNumbers}
-              weekSpan={weekSpan}
-              previewSlot={draftPreview}
-              onSelectSlot={(start, end, meta) => openEditorForSlot(start, end, meta?.allDay, meta?.clientX)}
-              onSelectOccurrence={handleSelectOccurrence}
-              onDeleteOccurrence={handleQuickDeleteOccurrence}
-              onGoToday={handleToday}
-              onPrevWeek={handlePrev}
-              onNextWeek={handleNext}
-              draggedOccurrenceId={draggedOccurrence?.id}
-              selectedOccurrenceId={selection?.occurrenceId}
-              dropTarget={dropTarget}
-              onDragStart={handleDragStart}
-              onDragEnd={handleDragEnd}
-              onDragOverTarget={handleDragOverTarget}
-              onDropOnDate={handleDropOnDate}
-              onDropOnAllDayLane={handleWeekAllDayDrop}
-              onResizeCommit={handleResizeCommit}
-              onResizeBusyEnd={markPointerBusyEnd}
-            />
-          )}
-
-          {currentView === 'day' && (
-            <DayView
-              anchorDate={anchorDate}
-              occurrences={occurrences}
-              showLunar={settings.showLunar}
-              previewSlot={draftPreview}
-              onSelectSlot={(start, end, meta) => openEditorForSlot(start, end, meta?.allDay, meta?.clientX)}
-              onSelectOccurrence={handleSelectOccurrence}
-              onPrevDay={handlePrev}
-              onNextDay={handleNext}
-              draggedOccurrenceId={draggedOccurrence?.id}
-              selectedOccurrenceId={selection?.occurrenceId}
-              dropTarget={dropTarget}
-              onDragStart={handleDragStart}
-              onDragEnd={handleDragEnd}
-              onDragOverTarget={handleDragOverTarget}
-              onDropOnDate={handleDropOnDate}
-              onResizeCommit={handleResizeCommit}
-              onResizeBusyEnd={markPointerBusyEnd}
+          <div key={currentView} className={`flex min-h-0 min-w-0 flex-1 flex-col ${firstView ? '' : 'gc-view-enter'}`}>
+          {isPaged(currentView) && (
+            <SwipePager
+              // The days themselves changed, not the date: nothing to slide.
+              key={`${weekSpan}/${firstDayOfWeek}`}
+              anchor={anchorDate}
+              keyOf={pageKeyOf}
+              neighbourOf={neighbourOf}
+              onStep={page}
+              axisRef={pagerAxis}
+              renderPage={(anchor, active) => renderPage(currentView, anchor, active)}
             />
           )}
 
@@ -747,6 +819,7 @@ const CalendarApp: React.FC = () => {
               onNearEdge={extendList}
             />
           )}
+          </div>
         </main>
       </div>
 

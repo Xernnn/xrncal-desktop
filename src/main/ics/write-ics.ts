@@ -1,6 +1,7 @@
 import { DateTime } from 'luxon'
 import { inclusiveEndToExclusiveDate } from '@shared/all-day'
 import type { Attendee, Calendar, CalendarEvent, EventException } from '@shared/event-model'
+import { ALARM_PROPERTY, asEventAlarm, type EventAlarm } from '@shared/event-alarm'
 import { remindersForProvider, type EventReminder } from '@shared/reminders'
 import { localStamp, vtimezoneLines, writableZone } from './vtimezone'
 import { seriesEndMs } from '@shared/series-update'
@@ -95,6 +96,12 @@ function pushAlarmLines(lines: string[], reminders: EventReminder[] | undefined,
     lines.push(`TRIGGER:${formatTriggerDuration(r.minutesBefore)}`)
     lines.push('END:VALARM')
   }
+}
+
+/** The alarm the phone's clock app rings; an all-day event has no time to count back from. */
+function pushOwnAlarm(lines: string[], alarm: EventAlarm | null | undefined, allDay: boolean): void {
+  const valid = allDay ? null : asEventAlarm(alarm)
+  if (valid) lines.push(`${ALARM_PROPERTY};X-RINGS=${valid.place.toUpperCase()}:${formatTriggerDuration(valid.minutesBefore)}`)
 }
 
 const PARTSTAT: Record<NonNullable<Attendee['responseStatus']>, string> = {
@@ -246,6 +253,7 @@ export function generateIcs(
       }
     }
     pushAttendeeLines(lines, event.attendees)
+    pushOwnAlarm(lines, event.alarm, event.allDay)
     pushAlarmLines(lines, event.reminders, event.title)
 
     lines.push('END:VEVENT')
@@ -298,6 +306,7 @@ export function generateIcs(
         lines.push(`LOCATION:${escapeIcsText(location)}`)
       }
       pushAttendeeLines(lines, event.attendees)
+      pushOwnAlarm(lines, ex.alarm !== undefined ? ex.alarm : event.alarm, ex.allDay ?? event.allDay)
       pushAlarmLines(lines, event.reminders, ex.title || event.title)
 
       lines.push('END:VEVENT')

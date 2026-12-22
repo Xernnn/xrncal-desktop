@@ -100,7 +100,7 @@ xrncal/
 │   │       │   ├── KeyboardShortcutsModal.tsx
 │   │       │   ├── SearchPaletteModal.tsx
 │   │       │   └── ErrorBoundary.tsx
-│   │       ├── editor/          # EventEditorDialog, RecurringScopeDialog, TitleSuggestInput, LocationSuggestInput, EmojiPicker, ReminderListField
+│   │       ├── editor/          # EventEditorDialog, RecurringScopeDialog, TitleSuggestInput, LocationSuggestInput, EmojiPicker, ReminderListField, AlarmField
 │   │       ├── print/           # PrintDialog (Ctrl+P: week or month, preview, print / save as PDF), PrintSheet (the page)
 │   │       ├── dnd/             # Drag and drop: use-event-dnd.ts, drop-target.ts, DropActionPopover.tsx
 │   │       ├── mini/            # MiniApp.tsx (companion window renderer)
@@ -108,7 +108,7 @@ xrncal/
 │   │       ├── hooks/           # App's parts (use-calendar-data, use-event-commands, use-undo-stack, use-key-commands,
 │   │       │                    #   use-calendar-context-menu, use-query-range, use-zone-following, use-ics-intake,
 │   │       │                    #   use-auto-hide-header, use-last-pointer) + use-theme, use-now, use-wheel-navigation, ...
-│   │       ├── lib/             # account-display, roving-index, wheel-navigation, reminder-labels, new-event, clock, time-zones
+│   │       ├── lib/             # account-display, roving-index, swipe-gesture (a page following the fingers), wheel-navigation, reminder-labels, new-event, clock, time-zones
 │   │       ├── i18n/            # i18next setup, vi/en translation strings
 │   │       └── styles/          # index.css: design tokens, Tailwind layers
 │   └── shared/                  # Shared contracts (used by both main and renderer)
@@ -342,6 +342,8 @@ transaction with the row recording it; the files in `src/main/db/migrations/` ar
 | 027 | Google calendars listed in full once more, so stored series get their EXDATE and RDATE lines |
 | 028 | `create_id`: the id a new event's create went out with, so a lost answer makes no second event |
 | 029 | `calendars.holiday_type`: a holiday subscription is found by its type, not by its name |
+| 036 | `events.alarm`, `event_exceptions.alarm`: the alarm the phone rings (JSON, `none`, or NULL while not read; on an exception, NULL is the series') |
+| 037 | Indexes for reading a range: single events by their end, series by being series |
 
 ## Test Coverage
 

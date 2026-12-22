@@ -2,6 +2,7 @@ import ICAL from 'ical.js'
 import { exclusiveEndToInclusive } from '@shared/all-day'
 import { DateTime, IANAZone } from 'luxon'
 import type { Attendee, AttendeeResponseStatus, CreateEventInput, EventException } from '@shared/event-model'
+import { ALARM_PROPERTY, asEventAlarm, type EventAlarm } from '@shared/event-alarm'
 import { normalizeReminders, type EventReminder } from '@shared/reminders'
 
 export const MAX_ICS_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB cap
@@ -12,6 +13,7 @@ type ParsedOccurrence = Omit<EventException, 'id' | 'createdAt' | 'updatedAt'> &
   masterUid?: string
   attendees?: Attendee[]
   reminders?: EventReminder[]
+  alarm?: EventAlarm | null
   meetingUrl?: string
 }
 
@@ -146,6 +148,18 @@ export function alarmAsReminder(alarm: ICAL.Component): EventReminder | null {
   return action === 'EMAIL' ? { minutesBefore, method: 'email' } : { minutesBefore }
 }
 
+/** The alarm the phone's clock app rings, or null for none (or one that can't be read). */
+function parseOwnAlarm(vEvent: ICAL.Component): EventAlarm | null {
+  const prop = vEvent.getFirstProperty(ALARM_PROPERTY.toLowerCase())
+  if (!prop) return null
+  try {
+    const seconds = ICAL.Duration.fromString(String(prop.getFirstValue()).trim()).toSeconds()
+    return asEventAlarm({ minutesBefore: -seconds / 60 || 0, place: String(prop.getParameter('x-rings') ?? '').toLowerCase() })
+  } catch {
+    return null
+  }
+}
+
 const PARTSTAT: Record<string, AttendeeResponseStatus> = {
   ACCEPTED: 'accepted',
   DECLINED: 'declined',
@@ -231,6 +245,13 @@ export function unescapeTextEscapes(url: string): string {
   }
 }
 
+/** A file or feed someone else wrote: read without its alarms, which would ring on this user's phone. */
+export function parseForeignIcs(icsContent: string, calendarId: string): ReturnType<typeof parseIcsContent> {
+  const parsed = parseIcsContent(icsContent, calendarId)
+  for (const item of [...parsed.events, ...parsed.exceptions]) item.alarm = undefined
+  return parsed
+}
+
 /** COLOR (RFC 7986) may be a CSS colour name from another client; only the hex
  *  colours this app writes are kept. */
 function parseColor(vEvent: ICAL.Component): string | undefined {
@@ -309,6 +330,7 @@ export function parseIcsContent(icsContent: string, targetCalendarId: string): P
           allDay: startInfo?.allDay,
           attendees: parseAttendees(vEvent),
           reminders: parseAlarms(vEvent),
+          alarm: parseOwnAlarm(vEvent),
           meetingUrl: urlOf(vEvent)
         })
         continue
@@ -357,6 +379,7 @@ export function parseIcsContent(icsContent: string, targetCalendarId: string): P
         meetingUrl: urlOf(vEvent),
         color: parseColor(vEvent),
         reminders: parseAlarms(vEvent),
+        alarm: parseOwnAlarm(vEvent),
         attendees: parseAttendees(vEvent)
       })
     } catch {

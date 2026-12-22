@@ -2,6 +2,7 @@
  * Canonical Calendar, Event, Recurrence, and Sync Domain Models
  */
 
+import type { EventAlarm } from './event-alarm'
 import type { EventReminder } from './reminders'
 import type { HolidayCalendarType } from './holiday-calendars'
 
@@ -147,6 +148,8 @@ export interface CalendarEvent {
   attendees?: Attendee[]
   /** Undefined: the default applies (see effectiveReminders). `[]`: none. */
   reminders?: EventReminder[]
+  /** Rings in the phone's clock app. null: none. Undefined: not known (event-alarm.ts). */
+  alarm?: EventAlarm | null
   etag?: string
   dirty: boolean
   /** A push to the provider hit a 412 (someone else changed it first) - unresolved until the user picks a side. */
@@ -182,6 +185,8 @@ export interface EventException {
   /** Overrides the master's all-day flag for this occurrence only; undefined inherits it. */
   allDay?: boolean
   color?: string
+  /** This date's own alarm, or null for none; undefined follows the series. */
+  alarm?: EventAlarm | null
   createdAt: string
   updatedAt: string
 }
@@ -229,6 +234,7 @@ export interface CreateEventInput {
   attendees?: Attendee[]
   /** Omitted or null: the default applies. */
   reminders?: EventReminder[] | null
+  alarm?: EventAlarm | null
   uid?: string
 }
 
@@ -250,6 +256,8 @@ export interface UpdateEventInput {
   attendees?: Attendee[]
   /** Omitted: unchanged. null: back to the default. */
   reminders?: EventReminder[] | null
+  /** Omitted: unchanged. null: none. */
+  alarm?: EventAlarm | null
   isDeleted?: boolean
 }
 
