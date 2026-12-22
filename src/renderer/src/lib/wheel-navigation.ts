@@ -4,8 +4,8 @@
  *
  * A sideways swipe is the page's to follow (`SwipePager`, swipe-gesture.ts)
  * and does not get here. Up and down, Month and Year navigate from anywhere on
- * the page, Day from its header band only, and Week not at all. So "did this gesture mean navigate?" has enough rules in
- * it to be worth answering away from React. Pure on purpose: the hook owns the
+ * the page, Day and Week from their header band only: the hours below it scroll.
+ * So "did this gesture mean navigate?" has enough rules in it to be worth answering away from React. Pure on purpose: the hook owns the
  * DOM and the timestamps, this owns the decision.
  */
 

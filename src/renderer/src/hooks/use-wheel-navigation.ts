@@ -1,5 +1,5 @@
-import React, { useCallback, useRef } from 'react'
-import { wheelNavigation, type ScrollerMetrics } from '../lib/wheel-navigation'
+import React, { useCallback, useLayoutEffect } from 'react'
+import { WHEEL_DELTA_THRESHOLD, wheelNavigation, type ScrollerMetrics } from '../lib/wheel-navigation'
 
 interface WheelNavigationOptions {
   onPrev?: () => void
@@ -17,8 +17,32 @@ interface WheelNavigationOptions {
 }
 
 /**
+ * The gesture clock, one for the window. While the page a step brought slides
+ * in, the spin goes on over no page at all (the one leaving is inert), and a
+ * page timing it alone took what came after the slide for a new gesture and
+ * turned again: one spin over Month went on for months.
+ */
+let lastWheelAt = -Infinity
+/** The one before the event being handled. */
+let previousWheelAt = -Infinity
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.ctrlKey || Math.max(Math.abs(e.deltaX), Math.abs(e.deltaY)) < WHEEL_DELTA_THRESHOLD) return
+      previousWheelAt = lastWheelAt
+      lastWheelAt = Date.now()
+    },
+    { capture: true, passive: true }
+  )
+}
+/** When the wheel last turned a page, and how long that page may take to be drawn. */
+let lastStepAt = -Infinity
+const DRAWN_WITHIN_MS = 1000
+
+/**
  * Wheel and two-finger scroll, up and down, to navigate: Month and Year from
- * their root, Day from its header. A sideways swipe is taken by `SwipePager`
+ * their root, Day and Week from their header. A sideways swipe is taken by `SwipePager`
  * before it gets here. A pinch arrives as Ctrl+wheel in Chromium and is left to
  * the page's native zoom.
  *
@@ -32,7 +56,11 @@ export function useWheelNavigation({
   secondVerticalAreaRef,
   scrollerRef
 }: WheelNavigationOptions): (e: React.WheelEvent) => void {
-  const lastWheelAt = useRef(0)
+  // Drawing the page a step brought can take longer than the gap that ends a
+  // gesture, with the rest of the spin waiting: it is still the same one.
+  useLayoutEffect(() => {
+    if (Date.now() - lastStepAt < DRAWN_WITHIN_MS) lastWheelAt = Date.now()
+  }, [])
 
   return useCallback(
     (e: React.WheelEvent) => {
@@ -68,11 +96,11 @@ export function useWheelNavigation({
         deltaX: e.deltaX,
         deltaY: e.deltaY,
         now: Date.now(),
-        lastWheelAt: lastWheelAt.current,
+        lastWheelAt: previousWheelAt,
         scroller
       })
-      lastWheelAt.current = outcome.lastWheelAt
 
+      if (outcome.step !== 0) lastStepAt = Date.now()
       if (outcome.step === 1) onNext?.()
       else if (outcome.step === -1) onPrev?.()
     },

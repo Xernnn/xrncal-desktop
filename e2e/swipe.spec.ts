@@ -138,3 +138,41 @@ test('the hours stay where they were scrolled to from week to week', async () =>
     await running.close()
   }
 })
+
+test('a mouse wheel over the day names steps Week, and one spin is one step in Week, Day and Month', async () => {
+  const running = await launchApp()
+  try {
+    const { page } = running
+    await expect(hours(page)).toBeVisible()
+    for (const view of ['w', 'd', 'm']) {
+      await page.keyboard.press(view)
+      await expect(page.locator('[data-page]')).toHaveCount(1)
+      const start = await shown(page)
+      const box = await page.locator('[data-page="shown"]').boundingBox()
+      if (!box) throw new Error('no page')
+      // The day names in Week and Month, the date in Day.
+      await page.mouse.move(box.x + box.width / 2, box.y + 14)
+      await page.mouse.wheel(0, 120)
+      await expect.poll(() => shown(page), { message: `${view}: a notch steps on` }).not.toBe(start)
+      const next = await shown(page)
+      await page.waitForTimeout(500)
+      await page.mouse.wheel(0, -120)
+      await expect.poll(() => shown(page), { message: `${view}: a notch back` }).toBe(start)
+      await page.waitForTimeout(500)
+
+      // A spin goes on while the new page slides in under the pointer.
+      // Sent at a mouse's own pace, not waiting for the page to be done drawing.
+      const sent: Promise<void>[] = []
+      for (let i = 0; i < 40; i++) {
+        sent.push(page.mouse.wheel(0, 30))
+        await new Promise((resolve) => setTimeout(resolve, 16))
+      }
+      await Promise.all(sent)
+      await page.waitForTimeout(500)
+      expect(await shown(page), `${view}: one spin`).toBe(next)
+    }
+    expect(running.errors).toEqual([])
+  } finally {
+    await running.close()
+  }
+})
