@@ -53,6 +53,11 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe', 'inspec
 const passwordStore = passwordStoreSwitch(process.platform, process.env.XDG_CURRENT_DESKTOP, (s) => app.commandLine.hasSwitch(s))
 if (passwordStore) app.commandLine.appendSwitch('password-store', passwordStore)
 
+// Horizontal trackpad swipes belong to the calendar in Week view. Chromium's
+// overscroll history gesture can otherwise consume a leftward swipe at the
+// viewport edge before the renderer handles its wheel event.
+app.commandLine.appendSwitch('disable-features', 'OverscrollHistoryNavigation')
+
 // Enforce single instance lock
 const gotTheLock = app.requestSingleInstanceLock()
 
