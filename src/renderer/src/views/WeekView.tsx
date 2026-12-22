@@ -16,6 +16,7 @@ import { layoutTimedSegments } from '../dnd/layout-timed-events'
 import { layoutAllDayEvents } from '../dnd/layout-allday-events'
 import { useEventResize } from '../dnd/use-event-resize'
 import { useSlotDragSelect } from '../dnd/use-slot-drag-select'
+import { useWheelNavigation } from '../hooks/use-wheel-navigation'
 import { useHoursScroll, type HoursScroll } from '../hooks/use-hours-scroll'
 import { samePageProps } from '../lib/same-page-props'
 import { useDisplayPreferences, HOUR_HEIGHT_BY_SIZE } from '../context/DisplayPreferencesContext'
@@ -43,6 +44,9 @@ interface WeekViewProps {
   onDeleteOccurrence?: (occ: ExpandedOccurrence) => void
   onSelectSlot?: (start: DateTime, end: DateTime, meta?: { clientX?: number; allDay?: boolean }) => void
   onGoToday?: () => void
+  /** A wheel over the day names or the all-day strip steps a week. */
+  onPrevWeek?: () => void
+  onNextWeek?: () => void
   /** Where the hours are scrolled to, shared by the pages. */
   hoursScroll?: HoursScroll
   onDragStart?: (e: React.DragEvent, occ: ExpandedOccurrence, segment?: TimedSegment) => void
@@ -104,6 +108,8 @@ const WeekPage: React.FC<WeekViewProps> = ({
   onDeleteOccurrence,
   onSelectSlot,
   onGoToday,
+  onPrevWeek,
+  onNextWeek,
   hoursScroll,
   onDragStart,
   onDragEnd,
@@ -116,6 +122,7 @@ const WeekPage: React.FC<WeekViewProps> = ({
   const { t } = useTranslation()
   const scrollRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
+  const allDayScrollRef = useRef<HTMLDivElement>(null)
 
   const { hourBlockSize, dayStartHour, dragSnapMinutes, firstDayOfWeek } = useDisplayPreferences()
   const HOUR_HEIGHT = HOUR_HEIGHT_BY_SIZE[hourBlockSize]
@@ -148,6 +155,10 @@ const WeekPage: React.FC<WeekViewProps> = ({
     hourHeight: HOUR_HEIGHT,
     onComplete: (start, end, meta) => onSelectSlot?.(start, end, meta)
   })
+
+  // Over the header band only: the hours below keep the wheel for scrolling,
+  // and so does the all-day strip while it has lanes to show.
+  const handleWheel = useWheelNavigation({ onPrev: onPrevWeek, onNext: onNextWeek, scrollerRef: allDayScrollRef })
 
   useHoursScroll(scrollRef, hoursScroll, dayStartHour * HOUR_HEIGHT)
 
@@ -215,7 +226,7 @@ const WeekPage: React.FC<WeekViewProps> = ({
           column for column - and the strip, which scrolls once it holds more
           lanes than it shows, draws its scrollbar in that gutter instead of
           taking it out of the last day. */}
-      <div className="shrink-0 border-b border-hairline">
+      <div onWheel={handleWheel} className="shrink-0 border-b border-hairline">
         <div className="gc-week-header overflow-x-hidden border-b border-hairline [scrollbar-gutter:stable]">
           <div className={`gc-week-grid grid ${gridColsClass} divide-x divide-hairline`}>
             <div className="flex items-center justify-center bg-app">
@@ -287,6 +298,7 @@ const WeekPage: React.FC<WeekViewProps> = ({
             border of its own (the line above it is the day names'), or the cap
             would come out a pixel short of ten lanes. */}
         <div
+          ref={allDayScrollRef}
           className="gc-allday-scroll overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]"
           style={{ maxHeight: `${allDayMaxHeight}px` }}
         >

@@ -637,6 +637,8 @@ const CalendarApp: React.FC = () => {
     return (
       <WeekView
         {...hourGrid}
+        onPrevWeek={on.prev}
+        onNextWeek={on.next}
         showWeekNumbers={settings.showWeekNumbers}
         weekSpan={weekSpan}
         onDeleteOccurrence={on.deleteOccurrence}
