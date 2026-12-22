@@ -34,7 +34,8 @@ export async function startAutoUpdates(): Promise<void> {
   if (process.platform === 'linux' && !process.env.APPIMAGE) return
   started = true
   // Loaded here, not with the app: it was a tenth of the wait for the window.
-  const { autoUpdater } = await import('electron-updater')
+  // By `default`: import() of a CommonJS module can't see names it defines as getters.
+  const { autoUpdater } = (await import('electron-updater')).default
 
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true

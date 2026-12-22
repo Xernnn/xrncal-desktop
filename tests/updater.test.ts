@@ -21,12 +21,15 @@ vi.mock('electron', async () => {
   return { ...stub, app: { ...(stub.app as Record<string, unknown>), isPackaged: true } }
 })
 
+// Everything under `default`, as import() gives the real one: its names are getters Node can't see.
 vi.mock('electron-updater', () => ({
-  autoUpdater: {
-    on: (event: string, fn: (...args: unknown[]) => void) => {
-      updaterHandlers.set(event, [...(updaterHandlers.get(event) ?? []), fn])
-    },
-    checkForUpdates
+  default: {
+    autoUpdater: {
+      on: (event: string, fn: (...args: unknown[]) => void) => {
+        updaterHandlers.set(event, [...(updaterHandlers.get(event) ?? []), fn])
+      },
+      checkForUpdates
+    }
   }
 }))
 
