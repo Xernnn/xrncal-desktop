@@ -21,6 +21,7 @@ xrncal/
 │   │   │   ├── print-ipc.ts     # Print the page / save it as an A4 landscape PDF, show the saved file
 │   │   │   ├── reminders-ipc.ts # Active reminders: list, dismiss, snooze (registered from index.ts)
 │   │   │   ├── settings-ipc.ts  # Settings get/set IPC handlers
+│   │   │   ├── templates-ipc.ts # Save or delete an event template, then sync
 │   │   │   └── subscriptions-ipc.ts # Calendars subscribed to by .ics / webcal link
 │   │   ├── db/                  # Database layer
 │   │   │   ├── database.ts      # initDatabase, runMigrations (inline 001-035), seedDefaultData
@@ -60,6 +61,7 @@ xrncal/
 │   │   ├── window-background.ts # A new window's canvas colour, in the theme about to be drawn
 │   │   ├── opened-ics-files.ts  # .ics files the OS opened xrncal with, held for the renderer
 │   │   ├── app-links.ts         # xrncal: links opened outside the app: read as hostile, held for the renderer
+│   │   ├── shared-templates.ts  # The one place the templates change: the editor's and the sync's
 │   │   ├── restore-database.ts  # Restore from a backup: check, set the current data aside, swap, restart
 │   │   ├── updater.ts           # electron-updater against GitHub releases (packaged builds only)
 │   │   └── secure-store.ts      # safeStorage wrapper for OAuth tokens, CalDAV credentials and OAuth clients typed into the app
@@ -121,7 +123,8 @@ xrncal/
 │       ├── snooze.ts            # The snooze lengths (the phone's) and the setting's fallback
 │       ├── week-span.ts         # The days Week view draws: the week, Monday to Friday, or 4 or 3 days; paging by them
 │       ├── calendar-sets.ts     # Named sets of shown calendars (Alt+1..9): saving, the changes one makes, the one shown now
-│       ├── event-templates.ts   # Events saved as templates: storing, finding by typed words, the times one starts at
+│       ├── template-sync.ts     # The templates as the phone shares them: one text on the CalDAV calendar home, merged by when each was saved or deleted
+│       ├── event-templates.ts   # Events saved as templates: reading, finding by typed words, the times one starts at
 │       ├── monthly-weekday.ts   # "Monthly on the fourth / last Friday": the choices for a start, BYDAY written and read
 │       ├── oauth-client.ts      # An OAuth client typed into the app: checks on it, what the renderer may know, Microsoft's redirect
 │       ├── print-layout.ts      # A printed week or month: its days, bars, hour window, lines per cell, file name

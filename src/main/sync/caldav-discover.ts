@@ -251,6 +251,19 @@ export function parseCalDavMultistatus(xml: string, baseUrl: string): CalDavCale
   return calendars
 }
 
+/** The text of a property of the collection at `homeUrl` itself, not of anything in it. */
+export function homeProperty(xml: string, homeUrl: string, propName: string): string | undefined {
+  const pathOf = (href: string): string => {
+    try {
+      return decodeURIComponent(new URL(href, homeUrl).pathname).replace(/\/+$/, '')
+    } catch {
+      return href
+    }
+  }
+  const home = multistatusResponses(xml).find((r) => pathOf(extractXmlText(r, 'href') ?? '') === pathOf(homeUrl))
+  return (home && extractXmlText(home, propName)) || undefined
+}
+
 /**
  * Domains that hand out names to strangers - what the Public Suffix List calls
  * public suffixes - which a CalDAV server is often found under: dynamic DNS,

@@ -25,6 +25,7 @@ import type {
 import type { SuggestTitlesOptions, TitleSuggestion } from './title-suggestions'
 import type { LocationSuggestion } from './location-suggestions'
 import type { AppSettings } from './settings-contract'
+import type { EventTemplate } from './event-templates'
 import type { OAuthClientForm, OAuthClientInfo, OAuthProvider } from './oauth-client'
 
 export const IPC_CHANNELS = {
@@ -42,7 +43,13 @@ export const IPC_CHANNELS = {
   SETTINGS: {
     GET_ALL: 'xrncal:settings:get-all',
     GET: 'xrncal:settings:get',
-    SET: 'xrncal:settings:set'
+    SET: 'xrncal:settings:set',
+    /** main -> renderer: a setting changed here, by a sync or another window. */
+    CHANGED: 'xrncal:settings:changed'
+  },
+  TEMPLATES: {
+    SAVE: 'xrncal:templates:save',
+    REMOVE: 'xrncal:templates:remove'
   },
   AUTH: {
     CONNECT_GOOGLE: 'xrncal:auth:connect-google',
@@ -252,6 +259,12 @@ export interface XrncalAPI {
     getAll: () => Promise<AppSettings>
     get: <K extends keyof AppSettings>(key: K) => Promise<AppSettings[K]>
     set: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => Promise<boolean>
+    onChanged: (callback: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void) => () => void
+  }
+  /** The event templates; the list itself is the `eventTemplates` setting. */
+  templates: {
+    save: (template: EventTemplate) => Promise<void>
+    remove: (title: string) => Promise<void>
   }
   auth: {
     connectGoogle: () => Promise<{ success: boolean; account?: CalendarAccount; message?: string }>

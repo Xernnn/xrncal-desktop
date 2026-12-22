@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC_CHANNELS, type ActiveReminder, type AppLocale, type XrncalAPI } from '@shared/ipc-contract'
 import type { Calendar, CreateEventInput, UpdateEventInput, EventException } from '@shared/event-model'
+import type { AppSettings } from '@shared/settings-contract'
 
 const xrncalApi: XrncalAPI = {
   app: {
@@ -17,7 +18,16 @@ const xrncalApi: XrncalAPI = {
   settings: {
     getAll: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS.GET_ALL),
     get: (key) => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS.GET, key),
-    set: (key, value) => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS.SET, key, value)
+    set: (key, value) => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS.SET, key, value),
+    onChanged: (callback) => {
+      const listener = (_event: unknown, key: 'eventTemplates', value: AppSettings['eventTemplates']): void => callback(key, value)
+      ipcRenderer.on(IPC_CHANNELS.SETTINGS.CHANGED, listener)
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.SETTINGS.CHANGED, listener)
+    }
+  },
+  templates: {
+    save: (template) => ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES.SAVE, template),
+    remove: (title) => ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES.REMOVE, title)
   },
   auth: {
     connectGoogle: () => ipcRenderer.invoke(IPC_CHANNELS.AUTH.CONNECT_GOOGLE),

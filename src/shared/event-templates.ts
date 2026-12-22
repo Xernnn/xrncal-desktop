@@ -8,8 +8,8 @@ import { withoutLeadingEmoji } from './title-emoji'
  * minutes on Health, 30 minutes' notice, at the gym) and started again from
  * the Create menu or by typing its name in a new event's title.
  *
- * Kept on this computer only, as the `eventTemplates` setting (JSON: a setting
- * holds plain values). A template holds what the editor fills in, never dates:
+ * Kept as the `eventTemplates` setting (JSON: a setting holds plain values) and
+ * shared with the phone (template-sync.ts). A template holds what the editor fills in, never dates:
  * the day comes from where the new event is started.
  */
 export interface EventTemplate {
@@ -43,12 +43,13 @@ function asReminders(value: unknown): EventReminder[] | undefined {
     .map((r) => (r.method === 'email' ? { minutesBefore: r.minutesBefore, method: 'email' as const } : { minutesBefore: r.minutesBefore }))
 }
 
-function asTemplate(item: unknown): EventTemplate | null {
+/** A template read from anywhere; null when it is not one. */
+export function parseTemplate(item: unknown): EventTemplate | null {
   if (!item || typeof item !== 'object') return null
   const v = item as Record<string, unknown>
   if (typeof v.title !== 'string' || !v.title.trim()) return null
   const allDay = v.allDay === true
-  const minutes = typeof v.minutes === 'number' && v.minutes > 0 ? Math.round(v.minutes) : 60
+  const minutes = typeof v.minutes === 'number' && v.minutes >= 0 ? Math.round(v.minutes) : 60
   const days = typeof v.days === 'number' && v.days >= 1 ? Math.round(v.days) : 1
   const template: EventTemplate = { title: v.title.trim(), allDay, minutes, days }
   if (typeof v.startTime === 'string' && CLOCK.test(v.startTime)) template.startTime = v.startTime
@@ -65,30 +66,16 @@ export function parseEventTemplates(raw: string | null | undefined): EventTempla
   if (!raw) return []
   try {
     const value: unknown = JSON.parse(raw)
-    return Array.isArray(value) ? value.map(asTemplate).filter((t): t is EventTemplate => t !== null) : []
+    return Array.isArray(value) ? value.map(parseTemplate).filter((t): t is EventTemplate => t !== null) : []
   } catch {
     return []
   }
 }
 
-export function serializeEventTemplates(templates: EventTemplate[]): string {
-  return templates.length === 0 ? '' : JSON.stringify(templates)
-}
-
 const key = (title: string): string => foldForMatch(withoutLeadingEmoji(title))
 
-/**
- * The templates with `template` saved first. One of the same title (whatever
- * its accents, capitals or emoji) is replaced; past the limit the oldest go.
- */
-export function saveEventTemplate(templates: EventTemplate[], template: EventTemplate): EventTemplate[] {
-  const rest = templates.filter((t) => key(t.title) !== key(template.title))
-  return [template, ...rest].slice(0, MAX_EVENT_TEMPLATES)
-}
-
-export function removeEventTemplate(templates: EventTemplate[], index: number): EventTemplate[] {
-  return templates.filter((_, i) => i !== index)
-}
+/** What makes two templates the same one: the title whatever its accents, capitals or emoji (all of it, when that is an emoji alone). */
+export const templateKey = (title: string): string => key(title) || title.trim()
 
 /**
  * The templates a typed title finds: each word typed starts a word of the

@@ -255,7 +255,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - A new event is as long as you set it to be (15 minutes to 2 hours) when you click a slot, right-click or press Create; a dragged range keeps its own length
 - An emoji in front of a title from a button in the editor ("🍴 Lunch"), with the ones you pick most kept at the top
 - Type the when into the title: "Lunch tomorrow at 12:30", "Họp 3h chiều thứ 6", "Standup every monday 9:15" fill the date, time and repeat, and the title is saved without them; × keeps the title as typed
-- Event templates: save an event (title, length, time, calendar, colour, place, reminders) with the bookmark in the editor, then start one from the arrow beside Create or by typing its name in a new event's title (the length is counted on the clock, so a 22:00, 8-hour template ends at 06:00 on the night the clocks change, as on the phone)
+- Event templates: save an event (title, length, time, calendar, colour, place, reminders) with the bookmark in the editor, then start one from the arrow beside Create or by typing its name in a new event's title (the length is counted on the clock, so a 22:00, 8-hour template ends at 06:00 on the night the clocks change, as on the phone). With a CalDAV account they are shared: the phone app has the same list, saved and deleted on either
 - Monthly repeats on a weekday: "Monthly on the fourth Friday", and "on the last Friday" when the start is in the month's last week
 - Recurring edits: this one / this and future / all; one date of a series, or the rest of it, can move to another calendar
 - Deleting shows an Undo button instead of asking first, and `Ctrl+Z` undoes a move, resize, copy or delete
