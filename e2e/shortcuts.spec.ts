@@ -63,6 +63,23 @@ test('the keyboard walks to an event, moves it, deletes it, and Ctrl+Z undoes ea
     await page.keyboard.press('Control+z')
     await expect.poll(() => startOf(page, 'Dentist')).toBe('10:00')
 
+    // A save in the editor goes back too, and so does the event it created.
+    await page.keyboard.press('Enter')
+    await page.getByPlaceholder('Event title…').fill('Dentist, wrong')
+    await page.keyboard.press('Control+Enter')
+    await expect.poll(() => startOf(page, 'Dentist, wrong')).toBe('10:00')
+    await expect(page.getByPlaceholder('Event title…')).toBeHidden()
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('[data-occurrence-id]', { hasText: 'wrong' })).toHaveCount(0)
+    await expect(block).toBeVisible()
+    await page.keyboard.press('n')
+    await page.getByPlaceholder('Event title…').fill('Mistake')
+    await page.keyboard.press('Control+Enter')
+    const mistake = page.locator('[data-occurrence-id]', { hasText: 'Mistake' })
+    await expect(mistake).toBeVisible()
+    await page.keyboard.press('Control+z')
+    await expect(mistake).toHaveCount(0)
+
     // Delete takes it off the grid at once, with an Undo on the toast;
     // Ctrl+Z works too.
     await expect(page.locator('.is-key-selected', { hasText: 'Dentist' })).toBeVisible()
