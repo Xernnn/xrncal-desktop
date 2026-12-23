@@ -851,6 +851,22 @@ CREATE INDEX IF NOT EXISTS idx_events_series ON events (calendar_id)
   WHERE (rrule IS NOT NULL OR lunar_rule IS NOT NULL) AND is_deleted = 0;
 `
 
+/**
+ * Reminders dismissed here or on the phone (dismissal-sync.ts), and for each
+ * card on screen or snoozed the moment a dismissal has to be as late as to
+ * settle it: when its reminder was due, or when it was snoozed (ms; NULL on
+ * those from before, which any dismissal settles).
+ */
+export const MIGRATION_038_SQL = `
+CREATE TABLE IF NOT EXISTS reminder_dismissals (
+  uid TEXT NOT NULL,
+  start TEXT NOT NULL,
+  dismissed_at INTEGER NOT NULL,
+  PRIMARY KEY (uid, start)
+);
+ALTER TABLE reminder_state ADD COLUMN due_at INTEGER;
+`
+
 /** Every migration in order: the one at index i is version i + 1. */
 const MIGRATIONS: readonly string[] = [
   MIGRATION_001_SQL,
@@ -889,7 +905,8 @@ const MIGRATIONS: readonly string[] = [
   MIGRATION_034_SQL,
   MIGRATION_035_SQL,
   MIGRATION_036_SQL,
-  MIGRATION_037_SQL
+  MIGRATION_037_SQL,
+  MIGRATION_038_SQL
 ]
 
 /** The newest migration this build knows: a restore refuses a backup made by

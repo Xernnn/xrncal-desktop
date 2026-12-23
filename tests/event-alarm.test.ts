@@ -129,7 +129,7 @@ describe('the upgrade', () => {
       db.prepare("INSERT OR REPLACE INTO sync_state (calendar_id, sync_token) VALUES (?, 'token')").run(id)
       return id
     })
-    db.exec('ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm')
+    db.exec('ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm; ALTER TABLE reminder_state DROP COLUMN due_at')
     db.prepare('DELETE FROM schema_migrations WHERE version >= 36').run()
     runMigrations(db)
     const token = (id: string) => db.prepare('SELECT sync_token AS t FROM sync_state WHERE calendar_id = ?').get<{ t: string | null }>(id)!.t

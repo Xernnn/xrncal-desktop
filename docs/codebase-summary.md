@@ -61,6 +61,7 @@ xrncal/
 │   │   ├── window-background.ts # A new window's canvas colour, in the theme about to be drawn
 │   │   ├── opened-ics-files.ts  # .ics files the OS opened xrncal with, held for the renderer
 │   │   ├── app-links.ts         # xrncal: links opened outside the app: read as hostile, held for the renderer
+│   │   ├── shared-dismissals.ts # Dismissed reminders brought together with the phone's: in a sync, and by themselves
 │   │   ├── shared-templates.ts  # The one place the templates change: the editor's and the sync's
 │   │   ├── restore-database.ts  # Restore from a backup: check, set the current data aside, swap, restart
 │   │   ├── updater.ts           # electron-updater against GitHub releases (packaged builds only)
@@ -124,6 +125,7 @@ xrncal/
 │       ├── week-span.ts         # The days Week view draws: the week, Monday to Friday, or 4 or 3 days; paging by them
 │       ├── calendar-sets.ts     # Named sets of shown calendars (Alt+1..9): saving, the changes one makes, the one shown now
 │       ├── template-sync.ts     # The templates as the phone shares them: one text on the CalDAV calendar home, merged by when each was saved or deleted
+│       ├── dismissal-sync.ts    # Dismissed reminders as the phone shares them: one text beside the templates, merged by when each was dismissed
 │       ├── event-templates.ts   # Events saved as templates: reading, finding by typed words, the times one starts at
 │       ├── monthly-weekday.ts   # "Monthly on the fourth / last Friday": the choices for a start, BYDAY written and read
 │       ├── oauth-client.ts      # An OAuth client typed into the app: checks on it, what the renderer may know, Microsoft's redirect
@@ -347,6 +349,7 @@ transaction with the row recording it; the files in `src/main/db/migrations/` ar
 | 029 | `calendars.holiday_type`: a holiday subscription is found by its type, not by its name |
 | 036 | `events.alarm`, `event_exceptions.alarm`: the alarm the phone rings (JSON, `none`, or NULL while not read; on an exception, NULL is the series') |
 | 037 | Indexes for reading a range: single events by their end, series by being series |
+| 038 | `reminder_dismissals`: reminders dismissed here or on the phone; `reminder_state.due_at` |
 
 ## Test Coverage
 
@@ -358,6 +361,7 @@ tests/
 ├── reminders.test.ts              # Reminder lists: defaults, due times, wording, provider merge
 ├── reminder-sync.test.ts          # Reminders through the Google, Graph and iCalendar mappings
 ├── reminder-scheduler.test.ts     # What rings when; snooze, dismiss, all-day, notification click
+├── shared-dismissals.test.ts      # Dismissed on the phone, gone here; a slow or absent server delays nothing
 ├── invite-replies.test.ts         # Guest lists from each provider, replies, and no blind pushes
 ├── graph-pull.test.ts             # Microsoft: etag skip, prune on full listing, incremental filter
 ├── ics-subscription.test.ts       # Feeds: webcal, stable ids, unchanged-feed skip, due refresh

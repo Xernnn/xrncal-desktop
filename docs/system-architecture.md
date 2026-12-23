@@ -113,6 +113,23 @@ ReminderScheduler.tick() every 30 s
   → REMINDERS.CHANGED → ReminderStack (join / open / snooze / dismiss)
 ```
 
+The phone app rings for the same CalDAV events, so a reminder dismissed on one device is gone on
+the other. The dismissals are one text (`dismissal-sync.ts`) kept as a property of the calendar
+home, `dismissed-reminders` beside the templates' `event-templates` (namespace
+`https://github.com/Xernnn/xrncal`): the event's UID, the start of the date and when it was
+dismissed. `SharedDismissals` merges it with `reminder_dismissals` in every sync, and between syncs
+with a Depth-0 PROPFIND of that property alone:
+
+```
+dismissed here   → kept, then read, merged and PROPPATCHed at once (a failure waits for the next sync)
+about to ring    → read first, waited for 3 s at most; then it rings, whatever the server does
+a card on screen → read every minute; nothing on screen, nothing asked
+one heard of     → its card goes, its notification closes, and what was due by then does not ring
+```
+
+A dismissal settles the reminders of its date that were due by then and no later one; it ends a
+snooze set before it. Only the first CalDAV account's events take part. Snoozes stay on their device.
+
 ### Authentication (Google; Microsoft is the same shape)
 
 ```
@@ -151,7 +168,10 @@ attendees (id, event_id → events, email, display_name, response_status,
 
 reminder_log (ring_key PK, anchor_utc)  -- reminders that have rung
 
-reminder_state (occurrence_id PK, snoozed_until)  -- cards on screen (NULL) and snoozes
+reminder_state (occurrence_id PK, snoozed_until, due_at)  -- cards on screen (NULL) and snoozes;
+                                                         -- due_at: what a dismissal must be as late as
+
+reminder_dismissals (uid, start, dismissed_at, PK (uid, start))  -- dismissed here or on the phone
 
 event_sources (event_id PK → events, ics)  -- the CalDAV server's copy, for lossless edits (020)
 

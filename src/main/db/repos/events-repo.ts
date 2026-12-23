@@ -1565,20 +1565,21 @@ export class EventsRepo {
    *  calendar, for the reminder scheduler. */
   getReminderSources(
     eventIds: string[]
-  ): Map<string, { reminders: EventReminder[] | undefined; calendarId: string; declined: boolean }> {
-    const out = new Map<string, { reminders: EventReminder[] | undefined; calendarId: string; declined: boolean }>()
+  ): Map<string, { uid: string; reminders: EventReminder[] | undefined; calendarId: string; declined: boolean }> {
+    const out = new Map<string, { uid: string; reminders: EventReminder[] | undefined; calendarId: string; declined: boolean }>()
     for (const ids of EventsRepo.chunk([...new Set(eventIds)])) {
       const placeholders = ids.map(() => '?').join(',')
       const rows = this.db
         .prepare(
-          `SELECT e.id, e.calendar_id, e.reminders,
+          `SELECT e.id, e.uid, e.calendar_id, e.reminders,
              EXISTS (SELECT 1 FROM attendees a
                      WHERE a.event_id = e.id AND a.is_self = 1 AND a.response_status = 'declined') AS declined
            FROM events e WHERE e.id IN (${placeholders})`
         )
-        .all<{ id: string; calendar_id: string; reminders: string | null; declined: number }>(...ids)
+        .all<{ id: string; uid: string; calendar_id: string; reminders: string | null; declined: number }>(...ids)
       for (const row of rows) {
         out.set(row.id, {
+          uid: row.uid,
           reminders: parseRemindersJson(row.reminders),
           calendarId: row.calendar_id,
           declined: row.declined === 1

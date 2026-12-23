@@ -25,7 +25,7 @@ describe('the default reminders', () => {
   function upgrade(stored: { timed?: number | null; allDay?: number | null }): void {
     if (stored.timed !== undefined) settings.setSetting('defaultReminderMinutes', stored.timed)
     if (stored.allDay !== undefined) settings.setSetting('defaultAllDayReminderMinutes', stored.allDay)
-    db.exec('ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm')
+    db.exec('ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm; ALTER TABLE reminder_state DROP COLUMN due_at')
     db.prepare('DELETE FROM schema_migrations WHERE version >= 32').run()
     runMigrations(db)
   }
