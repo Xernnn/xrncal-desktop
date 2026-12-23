@@ -103,7 +103,7 @@ xrncal/
 │   │       │   ├── KeyboardShortcutsModal.tsx
 │   │       │   ├── SearchPaletteModal.tsx
 │   │       │   └── ErrorBoundary.tsx
-│   │       ├── editor/          # EventEditorDialog, RecurringScopeDialog, TitleSuggestInput, LocationSuggestInput, EmojiPicker, ReminderListField, AlarmField
+│   │       ├── editor/          # EventEditorDialog, RecurringScopeDialog, TitleSuggestInput, LocationSuggestInput, EmojiPicker, ReminderListField, AlarmField, NotesLinks
 │   │       ├── print/           # PrintDialog (Ctrl+P: week or month, preview, print / save as PDF), PrintSheet (the page)
 │   │       ├── dnd/             # Drag and drop: use-event-dnd.ts, drop-target.ts, DropActionPopover.tsx
 │   │       ├── mini/            # MiniApp.tsx (companion window renderer)
@@ -121,6 +121,7 @@ xrncal/
 │       ├── keyboard-commands.ts # Which command a key press is (commandForKey), and stepAnchor for paging
 │       ├── natural-entry.ts     # Dates, times and repeats typed into a new event's title (vi + en), and applying them
 │       ├── jump-date.ts         # The day typed into "go to a date" (Ctrl+G): natural-entry's days plus a month, a year, Tết
+│       ├── text-links.ts        # The addresses in an event's notes that may be opened (the phone's TextLinks.kt, same samples)
 │       ├── save-undo.ts         # A save in the editor, and how to take it back
 │       ├── snooze.ts            # The snooze lengths (the phone's), "until it starts", and the setting's fallback
 │       ├── week-span.ts         # The days Week view draws: the week, Monday to Friday, or 4 or 3 days; paging by them

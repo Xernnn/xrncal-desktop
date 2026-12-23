@@ -258,6 +258,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - Event templates: save an event (title, length, time, calendar, colour, place, reminders) with the bookmark in the editor, then start one from the arrow beside Create or by typing its name in a new event's title (the length is counted on the clock, so a 22:00, 8-hour template ends at 06:00 on the night the clocks change, as on the phone). With a CalDAV account they are shared: the phone app has the same list, saved and deleted on either
 - Monthly repeats on a weekday: "Monthly on the fourth Friday", and "on the last Friday" when the start is in the month's last week
 - Recurring edits: this one / this and future / all; one date of a series, or the rest of it, can move to another calendar
+- Web, mail and phone addresses in an event's notes open from rows under the field, each showing where it really goes
 - Deleting shows an Undo button instead of asking first, and `Ctrl+Z` undoes a move, resize, copy, delete or a save in the editor
 - Go to any date: `Ctrl+G` or a click on the month's name, then "15/3/2024", "march 2023", "next friday" or "tết 2024"
 - Print the week or month, or save it as a PDF: one A4 page, with the lunar dates

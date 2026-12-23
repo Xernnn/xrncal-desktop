@@ -9,7 +9,7 @@
  * Kept in its own module so it can be unit-tested without importing (and thus
  * executing) the app bootstrap in src/main/index.ts.
  */
-const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['https:', 'http:', 'mailto:'])
+const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['https:', 'http:', 'mailto:', 'tel:'])
 
 export function isSafeExternalUrl(rawUrl: string): boolean {
   try {

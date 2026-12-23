@@ -41,6 +41,7 @@ import {
 } from '../components/ui'
 import { TitleSuggestInput } from './TitleSuggestInput'
 import { LocationSuggestInput } from './LocationSuggestInput'
+import { NotesLinks } from './NotesLinks'
 import { EmojiPicker } from './EmojiPicker'
 import type { EventEditorDraftPreview } from './draft-preview'
 import AlarmField from './AlarmField'
@@ -1881,6 +1882,7 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
                 placeholder={t('editor.notesPlaceholder')}
                 rows={3}
               />
+              <NotesLinks notes={notes} />
             </FormRow>
           </div>
         </form>

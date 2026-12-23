@@ -43,6 +43,7 @@
     "tests/**/*"
   ],
   "exclude": [
+    "tests/text-links.test.ts",
     "tests/ui-components.test.ts",
     "tests/editor-initial-form.test.ts",
     "tests/stale-event-error.test.ts",

@@ -257,6 +257,7 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 - Mẫu sự kiện: lưu một sự kiện (tiêu đề, độ dài, giờ, lịch, màu, địa điểm, nhắc nhở) bằng nút đánh dấu trong cửa sổ sự kiện, rồi tạo từ mũi tên cạnh nút Tạo hoặc gõ tên mẫu vào tiêu đề sự kiện mới
 - Lặp hàng tháng theo thứ: "Hàng tháng vào Thứ Sáu thứ tư", và "Thứ Sáu cuối cùng" khi ngày bắt đầu nằm trong tuần cuối tháng
 - Lặp lại: lần này / từ đây trở đi / cả chuỗi; một ngày của chuỗi, hoặc phần còn lại, chuyển được sang lịch khác
+- Địa chỉ web, email và số điện thoại trong ghi chú mở được từ các dòng dưới ô ghi chú, mỗi dòng cho thấy đúng nơi nó dẫn tới
 - Xoá thì hiện nút Hoàn tác thay vì hỏi trước, và `Ctrl+Z` hoàn tác lần di chuyển, đổi độ dài, sao chép, xoá hoặc lưu trong trình soạn
 - Đến ngày bất kỳ: `Ctrl+G` hoặc bấm vào tên tháng, rồi gõ "15/3/2024", "tháng 3 2023", "thứ 6 tuần sau" hay "tết 2024"
 - In tuần hoặc tháng, hay lưu thành PDF: một trang A4, có cả âm lịch
