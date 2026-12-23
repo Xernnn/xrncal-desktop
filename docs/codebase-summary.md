@@ -122,6 +122,7 @@ xrncal/
 │       ├── natural-entry.ts     # Dates, times and repeats typed into a new event's title (vi + en), and applying them
 │       ├── jump-date.ts         # The day typed into "go to a date" (Ctrl+G): natural-entry's days plus a month, a year, Tết
 │       ├── text-links.ts        # The addresses in an event's notes that may be opened (the phone's TextLinks.kt, same samples)
+│       ├── map-url.ts           # An event's place as a map in the browser
 │       ├── save-undo.ts         # A save in the editor, and how to take it back
 │       ├── snooze.ts            # The snooze lengths (the phone's), "until it starts", and the setting's fallback
 │       ├── week-span.ts         # The days Week view draws: the week, Monday to Friday, or 4 or 3 days; paging by them

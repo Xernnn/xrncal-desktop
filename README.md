@@ -88,7 +88,7 @@ The way xrncal looks and behaves follows One Calendar (Code Spark), which has no
 - **The same:** a click on an empty slot opens the full editor, not a title-only popover; a drop asks *Move*, *Copy* or *Cancel*; the sidebar lists each account with its calendars underneath; *Add account* walks from the account type to its calendars.
 - **On the phone:** [xrncal-android](https://github.com/Xernnn/xrncal-android), a separate app on the same CalDAV account.
 - **Its own:** lunar dates and lunar-year anniversaries, a Linux build, dates typed into the title in Vietnamese or English, a conflict screen, and a database file you can back up and restore yourself. Nothing is behind a paid tier.
-- **Left out on purpose:** macOS, live tiles and lock-screen entries, desktop widgets, maps, Facebook events, a task list, and Exchange on-premises (Microsoft accounts go through Graph only).
+- **Left out on purpose:** macOS, live tiles and lock-screen entries, desktop widgets, a map in the app, Facebook events, a task list, and Exchange on-premises (Microsoft accounts go through Graph only).
 
 ---
 
@@ -258,6 +258,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - Event templates: save an event (title, length, time, calendar, colour, place, reminders) with the bookmark in the editor, then start one from the arrow beside Create or by typing its name in a new event's title (the length is counted on the clock, so a 22:00, 8-hour template ends at 06:00 on the night the clocks change, as on the phone). With a CalDAV account they are shared: the phone app has the same list, saved and deleted on either
 - Monthly repeats on a weekday: "Monthly on the fourth Friday", and "on the last Friday" when the start is in the month's last week
 - Recurring edits: this one / this and future / all; one date of a series, or the rest of it, can move to another calendar
+- An event's place opens on a map in the browser, from the button beside it
 - Web, mail and phone addresses in an event's notes open from rows under the field, each showing where it really goes
 - Deleting shows an Undo button instead of asking first, and `Ctrl+Z` undoes a move, resize, copy, delete or a save in the editor
 - Go to any date: `Ctrl+G` or a click on the month's name, then "15/3/2024", "march 2023", "next friday" or "tết 2024"

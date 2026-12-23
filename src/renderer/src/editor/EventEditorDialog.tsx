@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DateTime, IANAZone } from 'luxon'
-import { Trash2, X, Share2, Link as LinkIcon, Users, Check, Sparkles, BookmarkPlus } from 'lucide-react'
+import { Trash2, X, Share2, Link as LinkIcon, Map as MapIcon, Users, Check, Sparkles, BookmarkPlus } from 'lucide-react'
 import type {
   Calendar,
   CalendarAccount,
@@ -17,6 +17,7 @@ import { calendarMoveBlock, invitationSelf } from '@shared/event-model'
 import type { TitleSuggestion } from '@shared/title-suggestions'
 import { endDateForTimes, formatClockTime, formatClockTimeStr } from '@shared/time-format'
 import { convertSolarToLunar, nextLunarOccurrences } from '@shared/lunar-vietnam'
+import { mapUrl } from '@shared/map-url'
 import { DEFAULT_EVENT_COLOR } from '@shared/mini-calendar-grid'
 import { EVENT_COLORS } from '@shared/event-colors'
 import {
@@ -1275,6 +1276,7 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
     return () => window.removeEventListener('keydown', listener)
   }, [])
 
+  const placeOnMap = mapUrl(location)
   const writableCalendars = (calendars || []).filter((c) => !c.isReadOnly)
 
   const handleMaterializeLunar = async () => {
@@ -1782,11 +1784,26 @@ export const EventEditorDialog: React.FC<EventEditorDialogProps> = ({
             )}
 
             <FormRow label={t('editor.location')} divider>
-              <LocationSuggestInput
-                value={location}
-                onChange={(val) => handleFieldChange(setLocation, val)}
-                placeholder={t('editor.locationPlaceholder')}
-              />
+              <div className="flex items-center gap-1">
+                <div className="min-w-0 flex-1">
+                  <LocationSuggestInput
+                    value={location}
+                    onChange={(val) => handleFieldChange(setLocation, val)}
+                    placeholder={t('editor.locationPlaceholder')}
+                  />
+                </div>
+                {placeOnMap && (
+                  <button
+                    type="button"
+                    className="gc-icon-btn shrink-0"
+                    onClick={() => window.open(placeOnMap, '_blank')}
+                    title={t('editor.map')}
+                    aria-label={t('editor.map')}
+                  >
+                    <MapIcon className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </FormRow>
 
             <FormRow label={t('editor.meetingUrl')} divider>
