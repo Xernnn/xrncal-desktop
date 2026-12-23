@@ -303,6 +303,24 @@ export interface UpdateRecurringScopeInput {
   updateInput: UpdateEventInput
 }
 
+/** What saving part of a series made besides changing it: the event the dates
+ *  split off became, if they were. */
+export interface RecurringSaveResult {
+  createdId?: string
+}
+
+/** An event as it stands, with its changed and deleted dates. */
+export interface EventSnapshot {
+  event: CalendarEvent
+  exceptions: EventException[]
+}
+
+/** A save made in the editor, as it is taken back: the event before it and right after. */
+export interface SavedChange extends RecurringSaveResult {
+  before: EventSnapshot
+  after: EventSnapshot
+}
+
 export interface DeleteRecurringScopeInput {
   masterEventId: string
   originalStartUtc: string

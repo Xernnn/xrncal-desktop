@@ -13,7 +13,8 @@ import type {
   MaterializeLunarInput,
   DetachLunarInput,
   RsvpResponse,
-  CalendarEvent
+  CalendarEvent,
+  SavedChange
 } from '@shared/event-model'
 import type { SuggestTitlesOptions, TitleSuggestion } from '@shared/title-suggestions'
 import { rankTitleSuggestions } from '@shared/title-suggestions'
@@ -357,6 +358,19 @@ export function registerCalendarIpcHandlers(): void {
       }
     }
   )
+
+  ipcMain.handle(IPC_CHANNELS.EVENT.UNDO_SAVE, (_event, saved: SavedChange) => {
+    try {
+      const event = eventsRepo.undoSave(saved)
+      nudgeSync()
+      return event
+    } catch (err) {
+      if (err instanceof ReadOnlyCalendarError) {
+        throw new Error(`Write rejected: ${err.message}`, { cause: err })
+      }
+      throw err
+    }
+  })
 
   ipcMain.handle(IPC_CHANNELS.EVENT.RESPOND, (_event, eventId: string, response: RsvpResponse) => {
     if (response !== 'accepted' && response !== 'tentative' && response !== 'declined') {

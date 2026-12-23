@@ -195,7 +195,7 @@ describe('IPC Channels and Contracts', () => {
           createdAt: '',
           updatedAt: ''
         }),
-        updateScope: async () => true,
+        updateScope: async () => ({}),
         deleteScope: async () => true,
         upsertException: async (ex) => ({
           id: 'ex1',
@@ -213,6 +213,7 @@ describe('IPC Channels and Contracts', () => {
         shareIcs: async () => ({ success: true }),
         listConflicts: async () => [],
         respond: async () => ({}) as never,
+        undoSave: async () => ({}) as never,
         restore: async () => ({}) as never,
         resolveConflict: async () => true
       },

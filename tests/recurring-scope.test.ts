@@ -30,7 +30,7 @@ describe('Recurring Scope Operations (this / future / all)', () => {
       rrule: 'FREQ=WEEKLY;BYDAY=MO'
     })
 
-    const success = eventsRepo.updateRecurringScope({
+    const saved = eventsRepo.updateRecurringScope({
       masterEventId: master.id,
       originalStartUtc: '2026-08-10T09:00:00.000Z',
       scope: 'this',
@@ -41,7 +41,7 @@ describe('Recurring Scope Operations (this / future / all)', () => {
       }
     })
 
-    expect(success).toBe(true)
+    expect(saved).toEqual({})
 
     // Verify exception exists in DB
     const exceptions = eventsRepo.getExceptionsForEvent(master.id)
@@ -102,7 +102,7 @@ describe('Recurring Scope Operations (this / future / all)', () => {
       rrule: 'FREQ=WEEKLY;INTERVAL=2'
     })
 
-    const success = eventsRepo.updateRecurringScope({
+    const saved = eventsRepo.updateRecurringScope({
       masterEventId: master.id,
       originalStartUtc: '2026-08-17T14:00:00.000Z',
       scope: 'future',
@@ -113,7 +113,7 @@ describe('Recurring Scope Operations (this / future / all)', () => {
       }
     })
 
-    expect(success).toBe(true)
+    expect(eventsRepo.getEventById(saved.createdId!)?.event.title).toBe('Biweekly Planning (New Time)')
 
     // Master event RRULE should now be capped with UNTIL
     const updatedMaster = eventsRepo.getEventById(master.id)

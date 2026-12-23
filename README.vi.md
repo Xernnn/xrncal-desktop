@@ -257,7 +257,7 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 - Mẫu sự kiện: lưu một sự kiện (tiêu đề, độ dài, giờ, lịch, màu, địa điểm, nhắc nhở) bằng nút đánh dấu trong cửa sổ sự kiện, rồi tạo từ mũi tên cạnh nút Tạo hoặc gõ tên mẫu vào tiêu đề sự kiện mới
 - Lặp hàng tháng theo thứ: "Hàng tháng vào Thứ Sáu thứ tư", và "Thứ Sáu cuối cùng" khi ngày bắt đầu nằm trong tuần cuối tháng
 - Lặp lại: lần này / từ đây trở đi / cả chuỗi; một ngày của chuỗi, hoặc phần còn lại, chuyển được sang lịch khác
-- Xoá thì hiện nút Hoàn tác thay vì hỏi trước, và `Ctrl+Z` hoàn tác lần di chuyển, đổi độ dài, sao chép hoặc xoá
+- Xoá thì hiện nút Hoàn tác thay vì hỏi trước, và `Ctrl+Z` hoàn tác lần di chuyển, đổi độ dài, sao chép, xoá hoặc lưu trong trình soạn
 - Đến ngày bất kỳ: `Ctrl+G` hoặc bấm vào tên tháng, rồi gõ "15/3/2024", "tháng 3 2023", "thứ 6 tuần sau" hay "tết 2024"
 - In tuần hoặc tháng, hay lưu thành PDF: một trang A4, có cả âm lịch
 - Sự kiện nhiều ngày, cả ngày, số tuần ISO; tuần bắt đầu từ Thứ hai, Chủ nhật hoặc Thứ bảy
@@ -332,7 +332,7 @@ các sự kiện đang hiển thị; mọi phím còn lại tác động lên s�
 | `Shift+↑` `Shift+↓` | Dời sớm hơn · muộn hơn một bước |
 | `Shift+←` `Shift+→` | Dời lùi · tới một ngày |
 | `Alt+↑` `Alt+↓` | Rút ngắn · kéo dài giờ kết thúc |
-| `Ctrl+Z` | Hoàn tác lần di chuyển, đổi độ dài, sao chép hoặc xoá gần nhất |
+| `Ctrl+Z` | Hoàn tác lần di chuyển, đổi độ dài, sao chép, lưu hoặc xoá gần nhất |
 | `N` hoặc `C` | Tạo sự kiện |
 | `Ctrl+K` hoặc `/` | Tìm kiếm |
 | `Ctrl+B` | Ẩn / hiện thanh bên |
