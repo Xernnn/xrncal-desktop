@@ -477,5 +477,5 @@ export function registerCalendarIpcHandlers(): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.ICS.TAKE_OPENED, () => takeOpenedFiles())
-  ipcMain.handle(IPC_CHANNELS.LINK.TAKE, () => takeLink((uid, at) => eventsRepo.findOccurrence(uid, at)))
+  ipcMain.handle(IPC_CHANNELS.LINK.TAKE, () => takeLink((uid, at, id) => eventsRepo.findOccurrence(uid, at, new Date(), id)))
 }

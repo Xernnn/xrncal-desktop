@@ -12,7 +12,7 @@ import type { OpenedLink } from '@shared/ipc-contract'
  * here writes, and nothing is answered to whoever opened it. One that is none
  * of these brings the window up and changes nothing in it.
  */
-export type AppLink = { kind: 'day'; day: string } | { kind: 'event'; uid: string; at: string | null }
+export type AppLink = { kind: 'day'; day: string } | { kind: 'event'; uid: string; at: string | null; id?: string }
 
 const SCHEME = /^xrncal:/i
 const MAX_LINK = 4000
@@ -80,8 +80,16 @@ export function setLinkNotifier(notify: () => void): void {
  */
 export function queueLink(link: string | undefined): void {
   const asked = link ? readAppLink(link) : null
-  if (!asked) return
-  pending = asked
+  if (asked) hold(asked)
+}
+
+/** The same for an event picked in the mini window: that row of it, on the date starting at `at`. */
+export function queueEvent(event: { id: string; uid: string }, at: string): void {
+  hold({ kind: 'event', uid: event.uid, at, id: event.id })
+}
+
+function hold(link: AppLink): void {
+  pending = link
   notifyRenderer()
 }
 
@@ -89,12 +97,14 @@ export function queueLink(link: string | undefined): void {
  * The link waiting, as what to show. An event that is not here - never was, or
  * deleted since - shows the day it was on, or nothing without one.
  */
-export function takeLink(find: (uid: string, at: string | null) => ExpandedOccurrence | null): OpenedLink | null {
+export function takeLink(
+  find: (uid: string, at: string | null, id?: string) => ExpandedOccurrence | null
+): OpenedLink | null {
   const link = pending
   pending = null
   if (!link) return null
   if (link.kind === 'day') return { day: link.day }
-  const occurrence = find(link.uid, link.at)
+  const occurrence = find(link.uid, link.at, link.id)
   if (!occurrence) return link.at ? { day: dayOf(link.at) } : null
   // An all-day event is a floating date, kept as midnight UTC.
   return { day: occurrence.allDay ? occurrence.startUtc.slice(0, 10) : dayOf(occurrence.startUtc), occurrence }

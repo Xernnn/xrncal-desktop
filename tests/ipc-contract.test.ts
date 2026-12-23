@@ -233,6 +233,7 @@ describe('IPC Channels and Contracts', () => {
       },
       mini: {
         openMain: async () => {},
+        openEvent: async () => {},
         toggle: async () => {},
         getUpcoming: async () => ({ occurrences: [] }),
         setAlwaysOnTop: async () => true

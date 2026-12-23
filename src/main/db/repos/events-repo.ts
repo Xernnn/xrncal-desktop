@@ -2204,14 +2204,16 @@ export class EventsRepo {
    *
    * A UID is an event's own, not a row's: the same invitation in two calendars
    * is two rows, and one date of a series kept by itself shares its series'.
+   * `id` says which of them is meant, when that is known.
    */
-  findOccurrence(uid: string, at: string | null, now = new Date()): ExpandedOccurrence | null {
+  findOccurrence(uid: string, at: string | null, now = new Date(), id?: string): ExpandedOccurrence | null {
     const rows = this.db
       .prepare(
         `SELECT e.* FROM events e JOIN calendars c ON c.id = e.calendar_id
-         WHERE e.uid = ? AND e.is_deleted = 0 ORDER BY c.is_visible DESC, e.dtstart_utc DESC LIMIT 20`
+         WHERE e.uid = ? AND e.is_deleted = 0${id === undefined ? '' : ' AND e.id = ?'}
+         ORDER BY c.is_visible DESC, e.dtstart_utc DESC LIMIT 20`
       )
-      .all<EventRow>(uid)
+      .all<EventRow>(...(id === undefined ? [uid] : [uid, id]))
     const ids = rows.map((r) => r.id)
     const exceptionsByMaster = this.getExceptionsForEvents(ids)
     const coveredYearsByMaster = this.getMaterializedYearsFor(ids)

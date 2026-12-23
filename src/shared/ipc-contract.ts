@@ -132,6 +132,7 @@ export const IPC_CHANNELS = {
   },
   MINI: {
     OPEN_MAIN: 'xrncal:mini:open-main',
+    OPEN_EVENT: 'xrncal:mini:open-event',
     TOGGLE: 'xrncal:mini:toggle',
     GET_UPCOMING: 'xrncal:mini:get-upcoming',
     SET_ALWAYS_ON_TOP: 'xrncal:mini:set-always-on-top'
@@ -366,6 +367,8 @@ export interface XrncalAPI {
   }
   mini: {
     openMain: () => Promise<void>
+    /** The main window on this event, on the date of it that starts at `startUtc`. */
+    openEvent: (eventId: string, startUtc: string) => Promise<void>
     toggle: () => Promise<void>
     getUpcoming: (limit?: number) => Promise<{ occurrences: ExpandedOccurrence[] }>
     setAlwaysOnTop: (flag: boolean) => Promise<boolean>

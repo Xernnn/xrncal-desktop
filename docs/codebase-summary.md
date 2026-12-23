@@ -208,7 +208,7 @@ xrncal/
 | `events` | `queryRange`, `getById`, `create`, `update`, `delete`, `move`, `copy`, `updateScope`, `deleteScope`, `upsertException`, `materializeLunar`, `detachLunar`, `search`, `suggestTitles`, `suggestLocations`, `shareIcs`, `listConflicts`, `resolveConflict`, `respond`, `restore` |
 | `ics` | `importIcs`, `exportIcs` (save dialog), `takeOpenedFiles`, `onFileOpened` |
 | `links` | `take`, `onOpened` |
-| `mini` | `openMain`, `toggle`, `getUpcoming`, `setAlwaysOnTop` |
+| `mini` | `openMain`, `openEvent`, `toggle`, `getUpcoming`, `setAlwaysOnTop` |
 | `holidays` | `subscribe`, `unsubscribe` |
 | `subscriptions` | `add`, `refresh` |
 

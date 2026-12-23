@@ -155,10 +155,11 @@ export const MiniApp: React.FC = () => {
                 </div>
                 <div className="space-y-1">
                   {dayOccs.map((occ) => (
-                    <div
+                    <button
+                      type="button"
                       key={`${occ.eventId}_${occ.startUtc}`}
-                      onClick={handleOpenMain}
-                      className="cursor-pointer space-y-0.5 rounded-lg border border-hairline bg-surface p-2 text-xs transition-all hover:bg-hover"
+                      onClick={() => void window.xrncal?.mini?.openEvent(occ.eventId, occ.startUtc)}
+                      className="block w-full cursor-pointer space-y-0.5 rounded-lg border border-hairline bg-surface p-2 text-left text-xs transition-all hover:bg-hover focus-visible:bg-hover"
                     >
                       <div className="flex items-center gap-2">
                         <span
@@ -182,7 +183,7 @@ export const MiniApp: React.FC = () => {
                           </span>
                         )}
                       </div>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>

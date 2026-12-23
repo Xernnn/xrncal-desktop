@@ -132,6 +132,7 @@ const xrncalApi: XrncalAPI = {
   },
   mini: {
     openMain: () => ipcRenderer.invoke(IPC_CHANNELS.MINI.OPEN_MAIN),
+    openEvent: (eventId: string, startUtc: string) => ipcRenderer.invoke(IPC_CHANNELS.MINI.OPEN_EVENT, eventId, startUtc),
     toggle: () => ipcRenderer.invoke(IPC_CHANNELS.MINI.TOGGLE),
     getUpcoming: (limit?: number) => ipcRenderer.invoke(IPC_CHANNELS.MINI.GET_UPCOMING, limit),
     setAlwaysOnTop: (flag: boolean) => ipcRenderer.invoke(IPC_CHANNELS.MINI.SET_ALWAYS_ON_TOP, flag)
