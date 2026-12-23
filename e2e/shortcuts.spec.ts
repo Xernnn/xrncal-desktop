@@ -63,7 +63,10 @@ test('the keyboard walks to an event, moves it, deletes it, and Ctrl+Z undoes ea
     await page.keyboard.press('Control+z')
     await expect.poll(() => startOf(page, 'Dentist')).toBe('10:00')
 
-    // A save in the editor goes back too, and so does the event it created.
+    // A save in the editor goes back too, and so does the event it created. The
+    // editor opens on what the grid shows, so the grid has to be back at 10 first.
+    await expect(block).toContainText('10:00')
+    await expect(block).not.toContainText('10:15')
     await page.keyboard.press('Enter')
     await page.getByPlaceholder('Event title…').fill('Dentist, wrong')
     await page.keyboard.press('Control+Enter')
