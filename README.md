@@ -299,7 +299,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 
 **Workspace**
 - Keeps running in the tray when the window is closed, and can start when you sign in, so reminders always ring (Ctrl+Q quits)
-- Always-on-top mini window from the tray
+- Always-on-top mini window from the tray; a click on an event in it opens that event
 - Reminders per event (all-day ones too), from every calendar whether shown or hidden, with a Join button and a one-click snooze by the length set in Settings (5 min to an hour, 10 as on the phone); snoozes and the cards on screen survive a restart. With a CalDAV account, a reminder dismissed here is gone from the phone app too, and the other way round; the event's later reminders still ring
 - An alarm on an event in a CalDAV calendar, which rings until it is stopped, on the phone (through xrncal for Android), a watch or both; one date of a series can have its own
 - Light / dark / system theme, an accent colour, and a wallpaper (four ship with the app, or your own picture) with blur and darkness

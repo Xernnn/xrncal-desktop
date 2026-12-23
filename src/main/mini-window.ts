@@ -9,6 +9,7 @@ import { withCalendarColors } from '@shared/event-colors'
 import { DateTime } from 'luxon'
 import { windowBackground } from './window-background'
 import { miniWindowPosition } from './mini-window-position'
+import { queueEvent } from './app-links'
 
 let miniWindow: BrowserWindow | null = null
 /**
@@ -114,12 +115,25 @@ export function registerMiniIpcHandlers(showMain: () => void): void {
   const calendarsRepo = new CalendarsRepo(db)
 
   ipcMain.removeHandler(IPC_CHANNELS.MINI.OPEN_MAIN)
+  ipcMain.removeHandler(IPC_CHANNELS.MINI.OPEN_EVENT)
   ipcMain.removeHandler(IPC_CHANNELS.MINI.TOGGLE)
   ipcMain.removeHandler(IPC_CHANNELS.MINI.GET_UPCOMING)
   ipcMain.removeHandler(IPC_CHANNELS.MINI.SET_ALWAYS_ON_TOP)
 
   ipcMain.handle(IPC_CHANNELS.MINI.OPEN_MAIN, () => {
     showMainWindow()
+  })
+
+  // As an xrncal: link opens one: held until the main window can show it, which
+  // may have to be built first, or may have an event being written open.
+  ipcMain.handle(IPC_CHANNELS.MINI.OPEN_EVENT, (_event, eventId: string, startUtc: string) => {
+    if (typeof eventId !== 'string' || typeof startUtc !== 'string' || !Number.isFinite(Date.parse(startUtc))) {
+      throw new Error('Which event?')
+    }
+    showMainWindow()
+    // Deleted since the list was read: the calendar alone.
+    const found = eventsRepo.getEventById(eventId)
+    if (found) queueEvent(found.event, startUtc)
   })
 
   ipcMain.handle(IPC_CHANNELS.MINI.TOGGLE, () => {
