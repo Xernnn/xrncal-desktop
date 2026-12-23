@@ -22,8 +22,7 @@ export interface UndoStack {
 }
 
 /**
- * Each entry undoes one move, resize, copy or delete. Only those: an edit in
- * the editor is deliberate, and a series-wide change has no simple inverse.
+ * Each entry undoes one move, resize, copy, delete or save in the editor.
  * `reload` runs after every undo, whether it worked or not.
  */
 export function useUndoStack(reload: () => Promise<void>): UndoStack {

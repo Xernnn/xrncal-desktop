@@ -278,7 +278,7 @@ dependencies. Key contracts: `event-model.ts` (domain types),
 | `nodeIntegration` | `false` |
 | `webSecurity` | `true` |
 | Token storage | `safeStorage.encryptString()` only; no plaintext fallback |
-| External links | `shell.openExternal()` behind `isSafeExternalUrl()` (http, https, mailto) |
+| External links | `shell.openExternal()` behind `isSafeExternalUrl()` (http, https, mailto, tel); an address out of an event's notes is a row that shows it (`text-links.ts`) |
 | Navigation | `will-navigate` blocks leaving the app's own document |
 | ICS input | 5 MB cap (`MAX_ICS_SIZE_BYTES`), imports and subscriptions alike |
 | Subscription URLs | `https://`, `http://` or `webcal://` only |

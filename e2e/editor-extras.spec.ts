@@ -122,3 +122,38 @@ test('a new event is as long as Settings says', async () => {
     await running.close()
   }
 })
+
+test('a link in the notes opens the address its row shows, and a place opens on the map', async () => {
+  const running = await launchApp()
+  try {
+    const { page, app } = running
+    // Recorded instead of opened, which would be in the user's own browser.
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = []
+      ;(globalThis as { openedExternally?: string[] }).openedExternally = opened
+      shell.openExternal = async (url: string) => {
+        opened.push(url)
+      }
+    })
+    await page.getByRole('button', { name: 'Create' }).click()
+    await page
+      .getByPlaceholder('Add notes')
+      .fill('Plan (https://example.com/plan?v=2), call tel:+61-2-5550-1234, not file:///etc/hostname')
+    await page.getByRole('button', { name: 'https://example.com/plan?v=2' }).click()
+    await page.getByRole('button', { name: 'tel:+61-2-5550-1234' }).click()
+    await expect(page.getByRole('button', { name: 'file:' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Map', exact: true })).toHaveCount(0)
+    await page.getByPlaceholder('Add location').fill('12 Made-up Street')
+    await page.getByRole('button', { name: 'Map', exact: true }).click()
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as { openedExternally?: string[] }).openedExternally))
+      .toEqual([
+        'https://example.com/plan?v=2',
+        'tel:+61-2-5550-1234',
+        'https://www.google.com/maps/search/?api=1&query=12%20Made-up%20Street'
+      ])
+    expect(running.errors).toEqual([])
+  } finally {
+    await running.close()
+  }
+})

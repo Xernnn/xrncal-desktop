@@ -15,6 +15,7 @@ import type { EventEditorInitialData } from '../editor/EventEditorDialog'
 import type { PendingDropAction } from '../dnd/DropActionPopover'
 import { singleDayRange } from '../dnd/drop-target'
 import { defaultCalendarFor } from '../lib/new-event'
+import { savedWithUndo } from '@shared/save-undo'
 import { seriesWideUpdate } from '@shared/series-update'
 import { isStaleEventError, showFriendlyError, toast } from '../components/ui'
 import type { UndoStack } from './use-undo-stack'
@@ -83,8 +84,8 @@ export function undoForScopedDelete(
 /**
  * What can be done to events from the calendar: move, resize and copy (by
  * mouse, keyboard or the drop popover), save from the editor, delete, and
- * the recurring-scope prompt those lead to. Every move, resize, copy and
- * delete leaves its exact inverse on the undo stack.
+ * the recurring-scope prompt those lead to. Every move, resize, copy, save
+ * and delete leaves its exact inverse on the undo stack.
  */
 export function useEventCommands(deps: EventCommandDeps) {
   const { calendars, reload, undo, dragSnapMinutes, openEditor, closeEditor, clientXOf } = deps
@@ -196,11 +197,13 @@ export function useEventCommands(deps: EventCommandDeps) {
 
   const saveEvent = async (payload: EditorSavePayload): Promise<void> => {
     if (!window.xrncal?.events || saving.current) return
+    const events = window.xrncal.events
     saving.current = true
 
     try {
       if (payload.isNew) {
-        await window.xrncal.events.create(payload.input as CreateEventInput)
+        const created = await events.create(payload.input as CreateEventInput)
+        pushUndo(() => events.delete(created.id))
         closeEditor()
         await reload()
       } else if (payload.eventId) {
@@ -214,7 +217,12 @@ export function useEventCommands(deps: EventCommandDeps) {
             input: payload.input as UpdateEventInput
           })
         } else {
-          await window.xrncal.events.update(payload.eventId, payload.input as UpdateEventInput)
+          const { eventId } = payload
+          const undoSave = await savedWithUndo(events, eventId, async () => {
+            await events.update(eventId, payload.input as UpdateEventInput)
+            return {}
+          })
+          if (undoSave) pushUndo(undoSave)
           closeEditor()
           await reload()
         }
@@ -302,14 +310,18 @@ export function useEventCommands(deps: EventCommandDeps) {
         // The input describes the occurrence it was made on; for the whole
         // series its times are carried over to the first date (seriesWideUpdate).
         const series = scope === 'all' ? await events.getById(pendingScope.eventId) : null
-        await events.updateScope({
-          masterEventId: pendingScope.eventId,
-          originalStartUtc: pendingScope.occurrenceStartUtc,
-          scope,
-          updateInput: series
-            ? seriesWideUpdate(pendingScope.input, pendingScope.occurrenceStartUtc, series)
-            : pendingScope.input
-        })
+        const updateInput = series
+          ? seriesWideUpdate(pendingScope.input, pendingScope.occurrenceStartUtc, series)
+          : pendingScope.input
+        const undoSave = await savedWithUndo(events, pendingScope.eventId, () =>
+          events.updateScope({
+            masterEventId: pendingScope.eventId,
+            originalStartUtc: pendingScope.occurrenceStartUtc,
+            scope,
+            updateInput
+          })
+        )
+        if (undoSave) pushUndo(undoSave)
       } else if (pendingScope.action === 'delete') {
         const snapshot = await events.getById(pendingScope.eventId)
         await events.deleteScope({

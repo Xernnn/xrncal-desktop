@@ -103,7 +103,7 @@ xrncal/
 │   │       │   ├── KeyboardShortcutsModal.tsx
 │   │       │   ├── SearchPaletteModal.tsx
 │   │       │   └── ErrorBoundary.tsx
-│   │       ├── editor/          # EventEditorDialog, RecurringScopeDialog, TitleSuggestInput, LocationSuggestInput, EmojiPicker, ReminderListField, AlarmField
+│   │       ├── editor/          # EventEditorDialog, RecurringScopeDialog, TitleSuggestInput, LocationSuggestInput, EmojiPicker, ReminderListField, AlarmField, NotesLinks
 │   │       ├── print/           # PrintDialog (Ctrl+P: week or month, preview, print / save as PDF), PrintSheet (the page)
 │   │       ├── dnd/             # Drag and drop: use-event-dnd.ts, drop-target.ts, DropActionPopover.tsx
 │   │       ├── mini/            # MiniApp.tsx (companion window renderer)
@@ -121,7 +121,10 @@ xrncal/
 │       ├── keyboard-commands.ts # Which command a key press is (commandForKey), and stepAnchor for paging
 │       ├── natural-entry.ts     # Dates, times and repeats typed into a new event's title (vi + en), and applying them
 │       ├── jump-date.ts         # The day typed into "go to a date" (Ctrl+G): natural-entry's days plus a month, a year, Tết
-│       ├── snooze.ts            # The snooze lengths (the phone's) and the setting's fallback
+│       ├── text-links.ts        # The addresses in an event's notes that may be opened (the phone's TextLinks.kt, same samples)
+│       ├── map-url.ts           # An event's place as a map in the browser
+│       ├── save-undo.ts         # A save in the editor, and how to take it back
+│       ├── snooze.ts            # The snooze lengths (the phone's), "until it starts", and the setting's fallback
 │       ├── week-span.ts         # The days Week view draws: the week, Monday to Friday, or 4 or 3 days; paging by them
 │       ├── calendar-sets.ts     # Named sets of shown calendars (Alt+1..9): saving, the changes one makes, the one shown now
 │       ├── template-sync.ts     # The templates as the phone shares them: one text on the CalDAV calendar home, merged by when each was saved or deleted
@@ -243,8 +246,9 @@ What they do:
   `Ctrl+B`, `Ctrl+P`, `R`, `,`, `?`/`F1`, `Esc`). Cursor maths lives in `src/shared/keyboard-nav.ts`; the
   ring is `.gc-event.is-key-selected`. After a reload the cursor is found again by occurrence id
   (`refindSelection`), during render rather than in an effect.
-- An undo stack: every move, resize, copy and delete pushes its inverse, and `Ctrl+Z` runs the
-  latest. A delete is undone from a snapshot taken before it (`events.restore`), because a synced
+- An undo stack: every move, resize, copy, delete and save in the editor pushes its inverse, and
+  `Ctrl+Z` runs the latest. A save is undone from the event as it was before it and right after
+  (`savedWithUndo`, `events.undoSave`): only what it changed goes back. A delete is undone from a snapshot taken before it (`events.restore`), because a synced
   deletion is pushed within seconds and the row is gone after that.
 - The event editor is mounted only while open, and anew for each opening (`key`): its form is
   worked out once from what it was opened on (`initialForm()`), so a sync that replaces the
@@ -366,7 +370,8 @@ tests/
 ├── graph-pull.test.ts             # Microsoft: etag skip, prune on full listing, incremental filter
 ├── ics-subscription.test.ts       # Feeds: webcal, stable ids, unchanged-feed skip, due refresh
 ├── holiday-refresh.test.ts        # Holiday calendars extended as the years pass
-└── undo-restore.test.ts           # Bringing a deleted event back, before and after its push
+├── undo-restore.test.ts           # Bringing a deleted event back, before and after its push
+└── undo-save.test.ts              # Taking back a save: one event, one date, the rest of a series, all of it
 ```
 
 **Total: about 1,580 unit tests across 176 files, all passing**, plus 32 Playwright tests in `e2e/` that

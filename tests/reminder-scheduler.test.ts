@@ -152,6 +152,26 @@ describe('ReminderScheduler', () => {
     expect(scheduler.listActive()).toHaveLength(1)
   })
 
+  it('snoozes until the event starts, and rings once with a reminder at the start', () => {
+    timed('2026-04-01T09:00:00.000Z', [{ minutesBefore: 30 }, { minutesBefore: 0 }])
+    const t0 = Date.parse('2026-04-01T08:30:00Z')
+    scheduler.tick(t0)
+    scheduler.snooze(scheduler.listActive()[0].key, 'start', t0)
+    scheduler.tick(t0 + 29 * MIN)
+    expect(scheduler.listActive()).toHaveLength(0)
+    scheduler.tick(t0 + 30 * MIN)
+    scheduler.tick(t0 + 31 * MIN)
+    expect(shown).toHaveLength(2)
+    expect(scheduler.listActive()).toHaveLength(1)
+  })
+
+  it('keeps the card when its event has started and there is no start to wait for', () => {
+    timed('2026-04-01T09:00:00.000Z')
+    scheduler.tick(Date.parse('2026-04-01T08:55:00Z'))
+    scheduler.snooze(scheduler.listActive()[0].key, 'start', Date.parse('2026-04-01T09:01:00Z'))
+    expect(scheduler.listActive()).toHaveLength(1)
+  })
+
   it('drops a reminder from the list once dismissed, and once its event is over', () => {
     timed('2026-04-01T09:00:00.000Z')
     timed('2026-04-01T09:30:00.000Z')

@@ -35,7 +35,7 @@ Not in scope: mobile users, macOS users, on-prem Exchange admins.
 2. **Full editor, no quick-add.** Blank-slot click opens the complete event form (One Calendar-style).
 3. **Explicit drop.** Drag-and-drop offers Move / Copy / Cancel.
 4. **Same chrome on Windows and Linux.** No OS-only live tiles or lock-screen appointments.
-5. **YAGNI on native extras.** No maps, Facebook, or One Task clone. Printing is in, as one page:
+5. **YAGNI on native extras.** No map of our own, Facebook, or One Task clone. Printing is in, as one page:
    the week or month, printed or saved as PDF (it was out until 0.2.0, the most-asked missing
    feature of a desktop calendar).
 
@@ -103,7 +103,7 @@ Explicit **out** for this product (do not sneak back in without a URD change):
 - macOS, iOS
 - Android in this app: the phone side is a separate native app, xrncal-android, on the same CalDAV account
 - Lock screen / live tiles
-- Maps, routing, navigation
+- Maps, routing, navigation in the app (since 2026-12-24 an event's place opens on a map in the browser)
 - Facebook events
 - Exchange on-premises / EWS
 - GNOME Online Accounts, Evolution Data Server, GTK/libadwaita

@@ -7,10 +7,11 @@ import { isSafeExternalUrl } from '../src/main/safe-external-url'
  * shell.openExternal hands whatever it is to the OS's registered handler.
  */
 describe('isSafeExternalUrl', () => {
-  it('allows web and mail schemes', () => {
+  it('allows web, mail and phone schemes', () => {
     expect(isSafeExternalUrl('https://meet.example.com/abc')).toBe(true)
     expect(isSafeExternalUrl('http://example.com')).toBe(true)
     expect(isSafeExternalUrl('mailto:someone@example.com')).toBe(true)
+    expect(isSafeExternalUrl('tel:+61255501234')).toBe(true)
   })
 
   it('blocks schemes that reach the local machine or a shell', () => {

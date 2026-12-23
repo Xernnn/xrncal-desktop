@@ -88,7 +88,7 @@ The way xrncal looks and behaves follows One Calendar (Code Spark), which has no
 - **The same:** a click on an empty slot opens the full editor, not a title-only popover; a drop asks *Move*, *Copy* or *Cancel*; the sidebar lists each account with its calendars underneath; *Add account* walks from the account type to its calendars.
 - **On the phone:** [xrncal-android](https://github.com/Xernnn/xrncal-android), a separate app on the same CalDAV account.
 - **Its own:** lunar dates and lunar-year anniversaries, a Linux build, dates typed into the title in Vietnamese or English, a conflict screen, and a database file you can back up and restore yourself. Nothing is behind a paid tier.
-- **Left out on purpose:** macOS, live tiles and lock-screen entries, desktop widgets, maps, Facebook events, a task list, and Exchange on-premises (Microsoft accounts go through Graph only).
+- **Left out on purpose:** macOS, live tiles and lock-screen entries, desktop widgets, a map in the app, Facebook events, a task list, and Exchange on-premises (Microsoft accounts go through Graph only).
 
 ---
 
@@ -258,7 +258,9 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 - Event templates: save an event (title, length, time, calendar, colour, place, reminders) with the bookmark in the editor, then start one from the arrow beside Create or by typing its name in a new event's title (the length is counted on the clock, so a 22:00, 8-hour template ends at 06:00 on the night the clocks change, as on the phone). With a CalDAV account they are shared: the phone app has the same list, saved and deleted on either
 - Monthly repeats on a weekday: "Monthly on the fourth Friday", and "on the last Friday" when the start is in the month's last week
 - Recurring edits: this one / this and future / all; one date of a series, or the rest of it, can move to another calendar
-- Deleting shows an Undo button instead of asking first, and `Ctrl+Z` undoes a move, resize, copy or delete
+- An event's place opens on a map in the browser, from the button beside it
+- Web, mail and phone addresses in an event's notes open from rows under the field, each showing where it really goes
+- Deleting shows an Undo button instead of asking first, and `Ctrl+Z` undoes a move, resize, copy, delete or a save in the editor
 - Go to any date: `Ctrl+G` or a click on the month's name, then "15/3/2024", "march 2023", "next friday" or "tết 2024"
 - Print the week or month, or save it as a PDF: one A4 page, with the lunar dates
 - Multi-day and all-day events (Day and Week show up to ten rows of them in full, then scroll), ISO week numbers; weeks start on Monday, Sunday or Saturday
@@ -300,7 +302,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 **Workspace**
 - Keeps running in the tray when the window is closed, and can start when you sign in, so reminders always ring (Ctrl+Q quits)
 - Always-on-top mini window from the tray; a click on an event in it opens that event
-- Reminders per event (all-day ones too), from every calendar whether shown or hidden, with a Join button and a one-click snooze by the length set in Settings (5 min to an hour, 10 as on the phone); snoozes and the cards on screen survive a restart. With a CalDAV account, a reminder dismissed here is gone from the phone app too, and the other way round; the event's later reminders still ring
+- Reminders per event (all-day ones too), from every calendar whether shown or hidden, with a Join button and a one-click snooze by the length set in Settings (5 min to an hour, 10 as on the phone), another length or until the event starts behind the arrow beside it; snoozes and the cards on screen survive a restart. With a CalDAV account, a reminder dismissed here is gone from the phone app too, and the other way round; the event's later reminders still ring
 - An alarm on an event in a CalDAV calendar, which rings until it is stopped, on the phone (through xrncal for Android), a watch or both; one date of a series can have its own
 - Light / dark / system theme, an accent colour, and a wallpaper (four ship with the app, or your own picture) with blur and darkness
 - Search that ignores accents ("hop" finds "họp"), title suggestions from your own history
@@ -333,7 +335,7 @@ events on screen; everything else acts on whichever one it is sitting on.
 | `Shift+↑` `Shift+↓` | Move it earlier · later by one snap step |
 | `Shift+←` `Shift+→` | Move it a day back · forward |
 | `Alt+↑` `Alt+↓` | Shorten · lengthen its end |
-| `Ctrl+Z` | Undo the last move, resize, copy or delete |
+| `Ctrl+Z` | Undo the last move, resize, copy, save or delete |
 | `N` or `C` | New event |
 | `Ctrl+K` or `/` | Search |
 | `Ctrl+B` | Show or hide the sidebar |

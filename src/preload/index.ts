@@ -58,8 +58,8 @@ const xrncalApi: XrncalAPI = {
   reminders: {
     listActive: () => ipcRenderer.invoke(IPC_CHANNELS.REMINDERS.LIST_ACTIVE),
     dismiss: (key: string) => ipcRenderer.invoke(IPC_CHANNELS.REMINDERS.DISMISS, key),
-    snooze: (key: string, minutes: number) =>
-      ipcRenderer.invoke(IPC_CHANNELS.REMINDERS.SNOOZE, key, minutes),
+    snooze: (key, length) =>
+      ipcRenderer.invoke(IPC_CHANNELS.REMINDERS.SNOOZE, key, length),
     onChanged: (callback: (active: ActiveReminder[]) => void) => {
       const listener = (_event: unknown, active: ActiveReminder[]): void => callback(active)
       ipcRenderer.on(IPC_CHANNELS.REMINDERS.CHANGED, listener)
@@ -102,6 +102,7 @@ const xrncalApi: XrncalAPI = {
     resolveConflict: (eventId: string, resolution: 'keepMine' | 'keepTheirs') =>
       ipcRenderer.invoke(IPC_CHANNELS.EVENT.RESOLVE_CONFLICT, eventId, resolution),
     respond: (eventId, response) => ipcRenderer.invoke(IPC_CHANNELS.EVENT.RESPOND, eventId, response),
+    undoSave: (saved) => ipcRenderer.invoke(IPC_CHANNELS.EVENT.UNDO_SAVE, saved),
     restore: (snapshot, occurrenceStartUtc) =>
       ipcRenderer.invoke(IPC_CHANNELS.EVENT.RESTORE, snapshot, occurrenceStartUtc)
   },

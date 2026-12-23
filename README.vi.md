@@ -88,7 +88,7 @@ Giao diện và cách dùng của xrncal theo One Calendar (Code Spark), app kh�
 - **Giống:** bấm vào ô trống là mở cửa sổ sự kiện đầy đủ, không phải ô nhập tiêu đề; kéo-thả thì hỏi *Move*, *Copy* hay *Cancel*; thanh bên liệt kê từng tài khoản với các lịch của nó bên dưới; *Thêm tài khoản* đi từ loại tài khoản tới các lịch của nó.
 - **Trên điện thoại:** [xrncal-android](https://github.com/Xernnn/xrncal-android), một app riêng dùng chung tài khoản CalDAV.
 - **Riêng của xrncal:** âm lịch và giỗ theo năm âm, bản Linux, gõ ngày giờ vào tiêu đề bằng tiếng Việt hay tiếng Anh, bảng xử lý xung đột, và một file dữ liệu bạn tự sao lưu, khôi phục được. Không có gì nằm sau gói trả phí.
-- **Cố ý bỏ:** bản macOS, live tile và màn hình khoá, widget desktop, bản đồ, sự kiện Facebook, danh sách việc cần làm, và Exchange on-premises (tài khoản Microsoft chỉ đi qua Graph).
+- **Cố ý bỏ:** bản macOS, live tile và màn hình khoá, widget desktop, bản đồ trong ứng dụng, sự kiện Facebook, danh sách việc cần làm, và Exchange on-premises (tài khoản Microsoft chỉ đi qua Graph).
 
 ---
 
@@ -257,7 +257,9 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 - Mẫu sự kiện: lưu một sự kiện (tiêu đề, độ dài, giờ, lịch, màu, địa điểm, nhắc nhở) bằng nút đánh dấu trong cửa sổ sự kiện, rồi tạo từ mũi tên cạnh nút Tạo hoặc gõ tên mẫu vào tiêu đề sự kiện mới
 - Lặp hàng tháng theo thứ: "Hàng tháng vào Thứ Sáu thứ tư", và "Thứ Sáu cuối cùng" khi ngày bắt đầu nằm trong tuần cuối tháng
 - Lặp lại: lần này / từ đây trở đi / cả chuỗi; một ngày của chuỗi, hoặc phần còn lại, chuyển được sang lịch khác
-- Xoá thì hiện nút Hoàn tác thay vì hỏi trước, và `Ctrl+Z` hoàn tác lần di chuyển, đổi độ dài, sao chép hoặc xoá
+- Địa điểm của sự kiện mở trên bản đồ trong trình duyệt bằng nút bên cạnh
+- Địa chỉ web, email và số điện thoại trong ghi chú mở được từ các dòng dưới ô ghi chú, mỗi dòng cho thấy đúng nơi nó dẫn tới
+- Xoá thì hiện nút Hoàn tác thay vì hỏi trước, và `Ctrl+Z` hoàn tác lần di chuyển, đổi độ dài, sao chép, xoá hoặc lưu trong trình soạn
 - Đến ngày bất kỳ: `Ctrl+G` hoặc bấm vào tên tháng, rồi gõ "15/3/2024", "tháng 3 2023", "thứ 6 tuần sau" hay "tết 2024"
 - In tuần hoặc tháng, hay lưu thành PDF: một trang A4, có cả âm lịch
 - Sự kiện nhiều ngày, cả ngày, số tuần ISO; tuần bắt đầu từ Thứ hai, Chủ nhật hoặc Thứ bảy
@@ -299,7 +301,7 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 **Chỗ làm việc**
 - Vẫn chạy ở khay hệ thống khi đóng cửa sổ, và có thể khởi động cùng máy, nên nhắc nhở luôn kêu (`Ctrl+Q` để thoát)
 - Cửa sổ mini luôn-trên-cùng từ khay hệ thống
-- Nhắc nhở cho từng sự kiện (kể cả cả ngày), có nút Tham gia và báo lại bằng một cú bấm theo thời gian chọn trong Cài đặt (5 phút đến 1 giờ, mặc định 10 như trên điện thoại); báo lại và các thẻ nhắc đang hiện vẫn còn sau khi khởi động lại
+- Nhắc nhở cho từng sự kiện (kể cả cả ngày), có nút Tham gia và báo lại bằng một cú bấm theo thời gian chọn trong Cài đặt (5 phút đến 1 giờ, mặc định 10 như trên điện thoại), mũi tên bên cạnh có thời gian khác hoặc đến khi sự kiện bắt đầu; báo lại và các thẻ nhắc đang hiện vẫn còn sau khi khởi động lại
 - Báo thức cho sự kiện trong lịch CalDAV: kêu đến khi bạn tắt, trên điện thoại (qua xrncal cho Android), đồng hồ hoặc cả hai; một ngày của chuỗi lặp có thể đặt riêng
 - Theme sáng / tối / theo hệ thống, màu nhấn, và ảnh nền (bốn ảnh có sẵn, hoặc ảnh của bạn) có làm mờ và làm tối
 - Tìm kiếm không cần gõ dấu ("hop" ra "họp"), gợi ý tiêu đề từ lịch sử của bạn
@@ -332,7 +334,7 @@ các sự kiện đang hiển thị; mọi phím còn lại tác động lên s�
 | `Shift+↑` `Shift+↓` | Dời sớm hơn · muộn hơn một bước |
 | `Shift+←` `Shift+→` | Dời lùi · tới một ngày |
 | `Alt+↑` `Alt+↓` | Rút ngắn · kéo dài giờ kết thúc |
-| `Ctrl+Z` | Hoàn tác lần di chuyển, đổi độ dài, sao chép hoặc xoá gần nhất |
+| `Ctrl+Z` | Hoàn tác lần di chuyển, đổi độ dài, sao chép, lưu hoặc xoá gần nhất |
 | `N` hoặc `C` | Tạo sự kiện |
 | `Ctrl+K` hoặc `/` | Tìm kiếm |
 | `Ctrl+B` | Ẩn / hiện thanh bên |

@@ -34,6 +34,7 @@
     "src/renderer/src/**/*",
     "src/renderer/src/env.d.ts",
     "src/shared/**/*",
+    "tests/text-links.test.ts",
     "tests/ui-components.test.ts",
     "tests/editor-initial-form.test.ts",
     "tests/stale-event-error.test.ts",

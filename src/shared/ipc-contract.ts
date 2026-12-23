@@ -7,6 +7,8 @@ import type {
   CalendarAccount,
   CalendarEvent,
   EventException,
+  RecurringSaveResult,
+  SavedChange,
   EventSearchResult,
   RsvpResponse,
   ExpandedOccurrence,
@@ -24,6 +26,7 @@ import type {
 } from './event-model'
 import type { SuggestTitlesOptions, TitleSuggestion } from './title-suggestions'
 import type { LocationSuggestion } from './location-suggestions'
+import type { SnoozeLength } from './snooze'
 import type { AppSettings } from './settings-contract'
 import type { EventTemplate } from './event-templates'
 import type { OAuthClientForm, OAuthClientInfo, OAuthProvider } from './oauth-client'
@@ -108,7 +111,8 @@ export const IPC_CHANNELS = {
     LIST_CONFLICTS: 'xrncal:event:list-conflicts',
     RESOLVE_CONFLICT: 'xrncal:event:resolve-conflict',
     RESPOND: 'xrncal:event:respond',
-    RESTORE: 'xrncal:event:restore'
+    RESTORE: 'xrncal:event:restore',
+    UNDO_SAVE: 'xrncal:event:undo-save'
   },
   ICS: {
     IMPORT: 'xrncal:ics:import',
@@ -294,8 +298,8 @@ export interface XrncalAPI {
   reminders: {
     listActive: () => Promise<ActiveReminder[]>
     dismiss: (key: string) => Promise<void>
-    /** Take it off screen and ring it again in `minutes`. */
-    snooze: (key: string, minutes: number) => Promise<void>
+    /** Take it off screen and ring it again in so many minutes, or as its event starts. */
+    snooze: (key: string, length: SnoozeLength) => Promise<void>
     onChanged: (callback: (active: ActiveReminder[]) => void) => () => void
   }
   calendars: {
@@ -317,7 +321,7 @@ export interface XrncalAPI {
     delete: (id: string) => Promise<boolean>
     move: (input: MoveEventInput) => Promise<CalendarEvent>
     copy: (input: CopyEventInput) => Promise<CalendarEvent>
-    updateScope: (input: UpdateRecurringScopeInput) => Promise<boolean>
+    updateScope: (input: UpdateRecurringScopeInput) => Promise<RecurringSaveResult>
     deleteScope: (input: DeleteRecurringScopeInput) => Promise<boolean>
     upsertException: (exception: Omit<EventException, 'id' | 'createdAt' | 'updatedAt'>) => Promise<EventException>
     materializeLunar: (input: MaterializeLunarInput) => Promise<{ count: number }>
@@ -337,6 +341,8 @@ export interface XrncalAPI {
     respond: (eventId: string, response: RsvpResponse) => Promise<CalendarEvent>
     /** Undo a delete from a snapshot taken by `getById` before it. With
      *  `occurrenceStartUtc`, only that one deleted occurrence comes back. */
+    /** Take back a save made in the editor. Rejects once the event is gone. */
+    undoSave: (saved: SavedChange) => Promise<CalendarEvent>
     restore: (
       snapshot: { event: CalendarEvent; exceptions: EventException[] },
       occurrenceStartUtc?: string

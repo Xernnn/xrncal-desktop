@@ -2,6 +2,9 @@ import type { ISqliteDatabase } from '../sqlite-driver'
 import type {
   CalendarEvent,
   EventException,
+  EventSnapshot,
+  RecurringSaveResult,
+  SavedChange,
   EventSearchResult,
   ExpandedOccurrence,
   Attendee,
@@ -928,6 +931,107 @@ export class EventsRepo {
             allDay: master.event.allDay
           }
     )
+  }
+
+  /**
+   * Take back a save made in the editor: `before` and `after` are the event as
+   * it was just before the save and just after, `createdId` the event the save
+   * split off a series, which goes again.
+   *
+   * Only what the save changed is put back, so what a sync brought in since
+   * for another field stays. It is written as it was rather than through
+   * updateEvent(), whose rule, end and deleted dates follow a moved start:
+   * here each of them has its old value to go back to.
+   */
+  undoSave({ before, after, createdId }: SavedChange): CalendarEvent {
+    const id = before.event.id
+    const current = this.getEventById(id)
+    if (!current) throw new Error(`Event not found: ${id}`)
+    this.checkReadOnlyCalendar(current.event.calendarId)
+    const was = before.event
+    const columnsOf = (e: CalendarEvent): Record<string, string | number | null> => ({
+      calendar_id: e.calendarId,
+      title: e.title,
+      notes: e.notes ?? null,
+      location: e.location ?? null,
+      dtstart_utc: e.dtStartUtc,
+      dtend_utc: e.dtEndUtc,
+      tzid: e.tzid,
+      all_day: e.allDay ? 1 : 0,
+      rrule: e.rrule ?? null,
+      exdate: e.exdate ?? null,
+      lunar_rule: e.lunarRule ? JSON.stringify(e.lunarRule) : null,
+      color: e.color ?? null,
+      meeting_url: e.meetingUrl ?? null,
+      reminders: serializeReminders(e.reminders),
+      alarm: serializeAlarm(e.alarm)
+    })
+    const old = columnsOf(was)
+    const saved = columnsOf(after.event)
+    const changed = Object.keys(old).filter((column) => old[column] !== saved[column])
+    const datesChanged = ['dtstart_utc', 'tzid', 'all_day', 'rrule'].some((column) => changed.includes(column))
+    if (datesChanged && !changed.includes('exdate')) changed.push('exdate')
+
+    if (was.calendarId !== current.event.calendarId && changed.includes('calendar_id')) {
+      this.checkReadOnlyCalendar(was.calendarId)
+      this.checkCalendarMove(current.event, was.calendarId)
+    }
+
+    const guestsChanged = guestListKey(was.attendees) !== guestListKey(after.event.attendees)
+
+    this.db.transaction(() => {
+      if (createdId) this.deleteEvent(createdId)
+      if (changed.length > 0 || guestsChanged) {
+        this.db
+          .prepare(`UPDATE events SET ${changed.map((column) => `${column} = ?, `).join('')}dirty = 1, updated_at = ? WHERE id = ?`)
+          .run(...changed.map((column) => old[column]), new Date().toISOString(), id)
+      }
+      if (changed.includes('calendar_id')) this.recordCalendarMove(id, current.event.calendarId, was.calendarId)
+      if (guestsChanged) this.saveAttendees(id, was.attendees)
+      this.undoSavedExceptions(before, after, datesChanged)
+    })()
+    return this.getEventById(id)!.event
+  }
+
+  /** The part of undoSave for a series' changed and deleted dates; the series itself is back already. */
+  private undoSavedExceptions(before: EventSnapshot, after: EventSnapshot, datesChanged: boolean): void {
+    const series = before.event
+    const byDate = (list: EventException[]): Map<string, EventException> => new Map(list.map((ex) => [ex.originalStartUtc, ex]))
+    const old = byDate(before.exceptions)
+    const saved = byDate(after.exceptions)
+    const content = (ex: EventException | undefined): string =>
+      JSON.stringify(ex && { ...ex, id: '', createdAt: '', updatedAt: '' })
+    const provider = this.db
+      .prepare('SELECT a.type FROM calendars c JOIN accounts a ON a.id = c.account_id WHERE c.id = ?')
+      .get<{ type: string }>(series.calendarId)?.type
+
+    for (const date of new Set([...old.keys(), ...saved.keys()])) {
+      const was = old.get(date)
+      const now = saved.get(date)
+      if (content(was) === content(now)) continue
+      if (now?.isCancelled && !was?.isCancelled && !datesChanged) {
+        this.restoreOccurrence(series.id, date, was)
+      } else if (was) {
+        this.upsertException(was)
+      } else if (!datesChanged && (provider === 'google' || provider === 'graph')) {
+        // They hold each changed date as an event of its own, which only
+        // another change to it can put back to what the series says.
+        this.upsertException({
+          masterEventId: series.id,
+          originalStartUtc: date,
+          isCancelled: false,
+          dtStartUtc: date,
+          dtEndUtc: new Date(Date.parse(date) + Date.parse(series.dtEndUtc) - Date.parse(series.dtStartUtc)).toISOString(),
+          tzid: series.tzid,
+          allDay: series.allDay
+        })
+      } else {
+        // CalDAV holds the series as one file, sent again without this date's
+        // part; and a date only the saved times had is none of the series'.
+        this.db.prepare('DELETE FROM event_exceptions WHERE master_event_id = ? AND original_start_utc = ?').run(series.id, date)
+        this.db.prepare('UPDATE events SET dirty = 1, updated_at = ? WHERE id = ?').run(new Date().toISOString(), series.id)
+      }
+    }
   }
 
   upsertException(
@@ -1887,7 +1991,7 @@ export class EventsRepo {
     return copied!.event
   }
 
-  updateRecurringScope(request: UpdateRecurringScopeInput): boolean {
+  updateRecurringScope(request: UpdateRecurringScopeInput): RecurringSaveResult {
     const master = this.getEventById(request.masterEventId)
     if (!master) {
       throw new Error(`Master event not found: ${request.masterEventId}`)
@@ -1916,8 +2020,8 @@ export class EventsRepo {
       const update = input.updateInput
       const own = master.exceptions.find((ex) => ex.originalStartUtc === input.originalStartUtc && !ex.isCancelled)
       const durationMs = Date.parse(master.event.dtEndUtc) - Date.parse(master.event.dtStartUtc)
-      this.db.transaction(() => {
-        this.createEvent({
+      const createdId = this.db.transaction(() => {
+        const moved = this.createEvent({
           calendarId: toCalendarId,
           title: update.title ?? own?.title ?? master.event.title,
           notes: update.notes ?? own?.notes ?? master.event.notes,
@@ -1941,13 +2045,14 @@ export class EventsRepo {
           originalStartUtc: input.originalStartUtc,
           isCancelled: true
         })
+        return moved.id
       })()
-      return true
+      return { createdId }
     }
 
     if (input.scope === 'all') {
       this.updateEvent(input.masterEventId, input.updateInput)
-      return true
+      return {}
     }
 
     if (input.scope === 'this') {
@@ -1992,11 +2097,11 @@ export class EventsRepo {
         // Kept per date, as on the phone: an early start on one morning rings on that one.
         alarm: update.alarm !== undefined ? update.alarm : own?.alarm
       })
-      return true
+      return {}
     }
 
     if (input.scope === 'future') {
-      this.db.transaction(() => {
+      const createdId = this.db.transaction(() => {
         const split = Date.parse(input.originalStartUtc)
         const after = (iso: string): boolean => Date.parse(iso) > split
 
@@ -2074,12 +2179,13 @@ export class EventsRepo {
           to: Date.parse(tail.dtEndUtc) - Date.parse(tail.dtStartUtc)
         })
         if (laterExdates.length > 0) this.updateEvent(tail.id, { exdate: moveDates(laterExdates.join(','), move) })
+        return tail.id
       })()
 
-      return true
+      return { createdId }
     }
 
-    return false
+    return {}
   }
 
   deleteRecurringScope(request: DeleteRecurringScopeInput): boolean {
