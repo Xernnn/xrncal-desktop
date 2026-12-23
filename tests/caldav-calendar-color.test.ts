@@ -205,7 +205,7 @@ describe('CalDAV calendar colours', () => {
   it('sends a colour an older build kept here to the server once', async () => {
     db.prepare('UPDATE calendars SET color = ?, color_is_custom = 1 WHERE id = ?').run('#529cca', WORK)
     db.prepare('UPDATE calendars SET color = ?, color_is_custom = 1 WHERE id = ?').run('#52b788', SHARED)
-    db.exec('DROP TABLE calendar_color_push; ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm')
+    db.exec('DROP TABLE calendar_color_push; ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm; ALTER TABLE reminder_state DROP COLUMN due_at')
     db.prepare('DELETE FROM schema_migrations WHERE version >= 33').run()
     runMigrations(db)
 

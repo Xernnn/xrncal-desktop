@@ -42,7 +42,7 @@ describe('migration 030: the unused Personal Calendar', () => {
       for (const title of personal.deletedEvents ?? []) addEvent(db, LOCAL, title, true)
       account(db)
       addEvent(db, DAV_WORK, 'Standup')
-      db.exec('ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm')
+      db.exec('ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm; ALTER TABLE reminder_state DROP COLUMN due_at')
       db.prepare('DELETE FROM schema_migrations WHERE version >= 30').run()
     })
     return start()

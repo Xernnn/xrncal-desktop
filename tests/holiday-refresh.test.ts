@@ -57,7 +57,7 @@ describe('refreshHolidayCalendars', () => {
     const giaoThua = "SELECT substr(dtstart_utc, 1, 10) AS d FROM events WHERE calendar_id = ? AND title LIKE 'Đêm Giao Thừa%' ORDER BY d"
     // As the old build left it.
     db.prepare("DELETE FROM events WHERE calendar_id = ? AND title LIKE 'Đêm Giao Thừa%' AND dtstart_utc LIKE '2027-%'").run(calendarId)
-    db.exec('ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm')
+    db.exec('ALTER TABLE events DROP COLUMN alarm; ALTER TABLE event_exceptions DROP COLUMN alarm; ALTER TABLE reminder_state DROP COLUMN due_at')
     db.prepare('DELETE FROM schema_migrations WHERE version >= 31').run()
     const intlCount = db.prepare('SELECT COUNT(*) c FROM events WHERE calendar_id = ?').get<{ c: number }>(intl.calendarId)!.c
 

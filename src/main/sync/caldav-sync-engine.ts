@@ -5,6 +5,7 @@ import { mayCarryCredentials } from './caldav-discover'
 import { LOCAL_ACCOUNT_ID } from '../db/repos/detach-account'
 import { describeError } from './http'
 import { log } from '../log'
+import { sharedDismissals, type SharedDismissals } from '../shared-dismissals'
 import { SharedTemplates } from '../shared-templates'
 import { serverOrigin } from '@shared/template-sync'
 import { parseIcsContent } from '../ics/parse-ics'
@@ -37,6 +38,7 @@ export class CalDavSyncEngine {
   private eventsRepo: EventsRepo
   private syncStateRepo: SyncStateRepo
 
+  private dismissals: SharedDismissals
   private templates: SharedTemplates
   /** The server that will not keep templates, asked once a run. */
   private templatesRefused?: string
@@ -46,6 +48,7 @@ export class CalDavSyncEngine {
     this.secureStore = new SecureStore(db)
     this.eventsRepo = new EventsRepo(db)
     this.syncStateRepo = new SyncStateRepo(db)
+    this.dismissals = sharedDismissals(db)
     this.templates = new SharedTemplates(db)
   }
 
@@ -64,7 +67,7 @@ export class CalDavSyncEngine {
     creds: CalDavCredentials
   ): Promise<{ id: string; ctag?: string }[]> {
     const adapter = new CalDavAdapter(creds)
-    const { calendars: descriptors, templates } = await adapter.listHome()
+    const { calendars: descriptors, templates, dismissals } = await adapter.listHome()
     const listed = new Set(descriptors.map((d) => d.href))
     const held = this.db.prepare('SELECT id FROM calendars WHERE account_id = ?').all<{ id: string }>(accountId)
     if (held.length > 0 && !held.some((c) => listed.has(c.id))) {
@@ -128,6 +131,7 @@ export class CalDavSyncEngine {
       syncedCalendars.push({ id: calId, ctag: desc.ctag })
     }
 
+    if (this.dismissals.accountId() === accountId) await this.dismissals.exchange(adapter, creds.url, dismissals)
     await this.syncTemplates(accountId, adapter, creds, templates)
     return syncedCalendars
   }

@@ -36,10 +36,10 @@ const COUNT = /^\d{1,7}$/
 const TIME_MS = /^\d{1,15}$/
 const REMINDER = /^(-?\d{1,7})(e?)$/
 
-const escape = (text: string): string =>
+export const escapeField = (text: string): string =>
   text.replace(/[^\x20-\x7e]|[\\|<>&]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
-const unescape = (text: string): string =>
+export const unescapeField = (text: string): string =>
   text.replace(/\\u([0-9a-f]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
 
 /** The scheme and host of the account's server, as its calendars' ids begin. */
@@ -50,7 +50,7 @@ export function serverOrigin(accountUrl: string): string {
 /** One template as its line. A calendar that is not on this server stays out: it means nothing elsewhere. */
 function lineOf(kept: KeptTemplate, origin: string): string {
   const t = kept.template
-  if (!t) return `${escape(kept.key)}|${kept.at}|`
+  if (!t) return `${escapeField(kept.key)}|${kept.at}|`
   const color = (t.color ?? '').toLowerCase()
   const fields = [
     kept.key,
@@ -65,11 +65,11 @@ function lineOf(kept: KeptTemplate, origin: string): string {
     t.location ?? '',
     t.reminders ? t.reminders.map((r) => `${r.minutesBefore}${r.method === 'email' ? 'e' : ''}`).join(',') : '-'
   ]
-  return fields.map((f) => `${escape(f)}|`).join('')
+  return fields.map((f) => `${escapeField(f)}|`).join('')
 }
 
 function fromLine(line: string, origin: string): KeptTemplate | null {
-  const f = line.split('|').map(unescape)
+  const f = line.split('|').map(unescapeField)
   if (!f[0] || !TIME_MS.test(f[1] ?? '')) return null
   const kept = { key: f[0], at: Number(f[1]) }
   // The last `|` leaves an empty piece after it.

@@ -8,16 +8,34 @@ import { ReminderLogRepo, ReminderStateRepo } from '../db/repos/reminder-log-rep
 import { mt, getMainLocale } from '../i18n-main'
 import { IPC_CHANNELS, type ActiveReminder } from '@shared/ipc-contract'
 import type { ExpandedOccurrence } from '@shared/event-model'
-import { effectiveReminders, reminderAnchorMs, dueReminders, describeReminderWhen } from '@shared/reminders'
+import { effectiveReminders, reminderAnchorMs, dueReminders, describeReminderWhen, type DueReminder } from '@shared/reminders'
+import { dismissalKey, dismissalStart } from '@shared/dismissal-sync'
 import { formatClockTime } from '@shared/time-format'
+import { sharedDismissals, type SharedDismissals } from '../shared-dismissals'
 
 const TICK_MS = 30_000
 /** How long past its fire time an at-start reminder may still ring. Longer
  *  than a tick, so one late timer never swallows it. */
 const GRACE_MS = 2 * 60_000
 const DAY_MS = 24 * 60 * 60_000
+/** How long a reminder due now waits to hear whether the phone has dismissed it. */
+const ASK_MS = 3000
+/** How often that is asked again while a card shows. */
+const ASK_AGAIN_MS = 60_000
 /** Notifications kept alive at most: past that the oldest go, clickable or not. */
 const MAX_KEPT_NOTIFICATIONS = 50
+
+/** What there is to remind of, read once a tick. */
+interface Look {
+  calendars: ReturnType<CalendarsRepo['listCalendars']>
+  occurrences: ExpandedOccurrence[]
+  /** Those, by id. */
+  current: Map<string, ExpandedOccurrence>
+  sources: ReturnType<EventsRepo['getReminderSources']>
+  /** The account whose events the phone rings too, and when each date of them was dismissed there or here. */
+  sharedAccount?: string
+  dismissedAt: Map<string, number>
+}
 
 /**
  * Rings event reminders and keeps the ones that have rung until the user deals
@@ -41,6 +59,11 @@ const MAX_KEPT_NOTIFICATIONS = 50
  * event starts and a restart would otherwise ring it again. The cards on screen
  * and the snoozed reminders are kept in `reminder_state`, so a restart brings
  * them back as they were (without ringing the cards again).
+ *
+ * The phone rings for the same CalDAV events, and one dismissed there is done
+ * with here too, as the other way round (SharedDismissals): before such a
+ * reminder rings, and every minute while its card shows, the server is asked.
+ * It is waited for briefly at most, so a slow one makes no reminder late.
  */
 export class ReminderScheduler {
   private eventsRepo: EventsRepo
@@ -54,6 +77,9 @@ export class ReminderScheduler {
   private active = new Map<string, ActiveReminder>()
   /** Occurrence id -> when its snooze is up. */
   private snoozed: Map<string, number>
+  /** Occurrence id, on screen or snoozed -> what a dismissal has to be as late as to settle it:
+   *  the time its reminder was due, or the time it was snoozed. */
+  private due: Map<string, number>
   private state: ReminderStateRepo
   /** Cards on screen at the last quit, put back by the first tick that finds their occurrences. */
   private toRestore: string[]
@@ -62,11 +88,16 @@ export class ReminderScheduler {
    * notification's click handler with the object once it is collected, and
    * none was kept: a reminder clicked a while after it rang opened nothing.
    */
-  private onScreen = new Set<Notification>()
+  private onScreen = new Map<Notification, string>()
+  /** Waiting to hear from the server before ringing. */
+  private asking = false
+  private askedAt = 0
+  private stopHearing: (() => void) | null = null
 
   constructor(
     db: ISqliteDatabase,
-    private showMainWindow: () => void
+    private showMainWindow: () => void,
+    private dismissals: SharedDismissals = sharedDismissals(db)
   ) {
     this.eventsRepo = new EventsRepo(db)
     this.calendarsRepo = new CalendarsRepo(db)
@@ -76,18 +107,22 @@ export class ReminderScheduler {
     this.state = new ReminderStateRepo(db)
     const saved = this.state.load()
     this.snoozed = saved.snoozed
+    this.due = saved.due
     this.toRestore = saved.showing
   }
 
   start(): void {
-    if (this.timer) clearInterval(this.timer)
-    this.safeTick()
-    this.timer = setInterval(() => this.safeTick(), TICK_MS)
+    this.stop()
+    this.timer = setInterval(() => void this.round(), TICK_MS)
+    this.stopHearing = this.dismissals.onHeard(() => this.safeTick())
+    void this.round()
   }
 
   stop(): void {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    this.stopHearing?.()
+    this.stopHearing = null
   }
 
   listActive(): ActiveReminder[] {
@@ -96,9 +131,17 @@ export class ReminderScheduler {
     )
   }
 
-  dismiss(key: string): void {
-    this.state.remove(key)
-    if (this.active.delete(key)) this.broadcast()
+  dismiss(key: string, nowMs = Date.now()): void {
+    const entry = this.active.get(key)
+    this.forget(key)
+    if (!entry) return
+    this.active.delete(key)
+    this.broadcast()
+    const { occurrence: occ } = entry
+    const account = this.dismissals.accountId()
+    const uid = this.eventsRepo.getReminderSources([occ.eventId]).get(occ.eventId)?.uid
+    if (!uid || !account || this.calendarsRepo.listCalendars().find((c) => c.id === occ.calendarId)?.accountId !== account) return
+    this.dismissals.dismiss(uid, dismissalStart(occ.startUtc, occ.allDay), nowMs)
   }
 
   snooze(key: string, minutes: number, nowMs = Date.now()): void {
@@ -106,8 +149,50 @@ export class ReminderScheduler {
     if (!entry || !(minutes > 0)) return
     this.active.delete(key)
     this.snoozed.set(key, nowMs + minutes * 60_000)
-    this.state.save(key, nowMs + minutes * 60_000)
+    this.due.set(key, nowMs)
+    this.state.save(key, nowMs + minutes * 60_000, nowMs)
     this.broadcast()
+  }
+
+  /** No longer on screen or snoozed. */
+  private forget(key: string): void {
+    this.due.delete(key)
+    this.state.remove(key)
+  }
+
+  /**
+   * A tick, once the server has said whether what is about to ring was
+   * dismissed on the phone - or has not in ASK_MS, out of reach say, and it
+   * rings all the same: should the answer come later, the card goes again.
+   */
+  private async round(): Promise<void> {
+    if (this.asking) return
+    this.asking = true
+    try {
+      const look = this.look(Date.now())
+      if (this.ringsShared(look, Date.now())) {
+        this.askedAt = Date.now()
+        await this.dismissals.refreshWithin(ASK_MS)
+      }
+    } catch {
+      // As in safeTick.
+    } finally {
+      this.asking = false
+    }
+    if (!this.timer) return // stopped meanwhile
+    this.safeTick()
+    this.askWhileShowing()
+  }
+
+  /** Whether a card is up that the phone shows too: then hear, now and then, whether it was dismissed there. */
+  private askWhileShowing(): void {
+    // Either way, for a clock set back.
+    if (this.active.size === 0 || Math.abs(Date.now() - this.askedAt) < ASK_AGAIN_MS - 1000) return
+    const account = this.dismissals.accountId()
+    const shared = new Set(this.calendarsRepo.listCalendars().filter((c) => c.accountId === account).map((c) => c.id))
+    if (![...this.active.values()].some((entry) => shared.has(entry.occurrence.calendarId))) return
+    this.askedAt = Date.now()
+    void this.dismissals.refresh()
   }
 
   /** A tick that throws (say, the database closing under it at quit) must not
@@ -120,7 +205,7 @@ export class ReminderScheduler {
     }
   }
 
-  tick(nowMs = Date.now()): void {
+  private look(nowMs: number): Look {
     // Every calendar rings, shown or hidden, as in One Calendar: hiding one
     // (by hand, or with a calendar set's Alt+1) changes what is drawn, not
     // what reminds you.
@@ -138,7 +223,60 @@ export class ReminderScheduler {
             new Date(nowMs - DAY_MS).toISOString(),
             new Date(nowMs + this.maxLeadMinutes() * 60_000 + DAY_MS).toISOString()
           )
-    const current = new Map(occurrences.map((o) => [o.id, o]))
+    return {
+      calendars,
+      occurrences,
+      current: new Map(occurrences.map((o) => [o.id, o])),
+      sources: this.eventsRepo.getReminderSources(occurrences.map((o) => o.eventId)),
+      sharedAccount: this.dismissals.accountId(),
+      dismissedAt: this.dismissals.times()
+    }
+  }
+
+  /** Whether the phone rings for `occ` too: an event of the account the dismissals are shared through. */
+  private isShared(look: Look, occ: ExpandedOccurrence): boolean {
+    return look.sharedAccount !== undefined && look.calendars.find((c) => c.id === occ.calendarId)?.accountId === look.sharedAccount
+  }
+
+  /** Whether `occ` was dismissed at `sinceMs` or later, which settles what was due by then. */
+  private settled(look: Look, occ: ExpandedOccurrence, sinceMs: number): boolean {
+    const uid = look.sources.get(occ.eventId)?.uid
+    if (!uid || look.dismissedAt.size === 0 || !this.isShared(look, occ)) return false
+    const at = look.dismissedAt.get(dismissalKey({ uid, start: dismissalStart(occ.startUtc, occ.allDay) }))
+    return at !== undefined && at >= sinceMs
+  }
+
+  /** Each occurrence with a reminder due now, whether or not it has rung. */
+  private *dueNow(look: Look, nowMs: number): Generator<{ occ: ExpandedOccurrence; anchorMs: number; ring: DueReminder; handled: DueReminder[]; isNew: boolean }> {
+    const calendarDefaults = new Map(look.calendars.map((c) => [c.id, c.defaultReminders]))
+    for (const occ of look.occurrences) {
+      const source = look.sources.get(occ.eventId)
+      // An invitation the user turned down is not something to be reminded of.
+      if (source?.declined) continue
+      const reminders = effectiveReminders(source?.reminders, occ.allDay, calendarDefaults.get(occ.calendarId))
+      if (reminders.length === 0) continue
+
+      const anchorMs = reminderAnchorMs(occ.startUtc, occ.allDay)
+      const { ring, handled } = dueReminders(anchorMs, reminders, nowMs, GRACE_MS)
+      if (ring) yield { occ, anchorMs, ring, handled, isNew: !this.fired.has(`${occ.id}|${ring.minutesBefore}`) }
+    }
+  }
+
+  /** Whether a tick now would ring something the phone may have dismissed. */
+  private ringsShared(look: Look, nowMs: number): boolean {
+    for (const [key, untilMs] of this.snoozed) {
+      const occ = look.current.get(key)
+      if (untilMs <= nowMs && occ && endMs(occ) > nowMs && this.isShared(look, occ)) return true
+    }
+    for (const { occ, ring, isNew } of this.dueNow(look, nowMs)) {
+      if (isNew && !this.snoozed.has(occ.id) && this.isShared(look, occ) && !this.settled(look, occ, ring.fireAtMs)) return true
+    }
+    return false
+  }
+
+  tick(nowMs = Date.now()): void {
+    const look = this.look(nowMs)
+    const { current } = look
 
     let changed = this.prune(nowMs, current)
 
@@ -149,48 +287,59 @@ export class ReminderScheduler {
         this.active.set(key, { key, occurrence: occ })
         changed = true
       } else {
-        this.state.remove(key)
+        this.forget(key)
       }
     }
     this.toRestore = []
 
-    for (const [key, untilMs] of this.snoozed) {
-      if (untilMs > nowMs) continue
-      this.snoozed.delete(key)
-      this.state.remove(key)
-      const occ = current.get(key)
-      // Over by the time the snooze is up: nothing left to remind of.
-      if (!occ || endMs(occ) <= nowMs) continue
-      this.ring(occ, nowMs)
+    // Dismissed on the phone: off the screen, and out of the notification list.
+    for (const [key, { occurrence }] of this.active) {
+      if (!this.settled(look, occurrence, this.due.get(key) ?? 0)) continue
+      this.active.delete(key)
+      this.forget(key)
+      for (const [notification, of] of this.onScreen) {
+        if (of !== key) continue
+        this.onScreen.delete(notification)
+        notification.close()
+      }
       changed = true
     }
 
-    const sources = this.eventsRepo.getReminderSources(occurrences.map((o) => o.eventId))
-    const calendarDefaults = new Map(calendars.map((c) => [c.id, c.defaultReminders]))
+    for (const [key, untilMs] of this.snoozed) {
+      const occ = current.get(key)
+      const sinceMs = this.due.get(key) ?? 0
+      const dismissed = occ !== undefined && this.settled(look, occ, sinceMs)
+      if (untilMs > nowMs && !dismissed) continue
+      this.snoozed.delete(key)
+      this.forget(key)
+      // Over by the time the snooze is up: nothing left to remind of.
+      if (!occ || dismissed || endMs(occ) <= nowMs) continue
+      this.ring(occ, nowMs, sinceMs)
+      changed = true
+    }
+
     const newlyFired: { key: string; anchorMs: number }[] = []
 
-    for (const occ of occurrences) {
-      const source = sources.get(occ.eventId)
-      // An invitation the user turned down is not something to be reminded of.
-      if (source?.declined) continue
-      const reminders = effectiveReminders(source?.reminders, occ.allDay, calendarDefaults.get(occ.calendarId))
-      if (reminders.length === 0) continue
-
-      const anchorMs = reminderAnchorMs(occ.startUtc, occ.allDay)
-      const { ring, handled } = dueReminders(anchorMs, reminders, nowMs, GRACE_MS)
-      if (!ring) continue
-
-      const isNew = !this.fired.has(`${occ.id}|${ring.minutesBefore}`)
+    for (const { occ, anchorMs, ring, handled, isNew } of this.dueNow(look, nowMs)) {
       for (const d of handled) {
         const key = `${occ.id}|${d.minutesBefore}`
         if (this.fired.has(key)) continue
         this.fired.set(key, anchorMs)
         newlyFired.push({ key, anchorMs })
       }
-      // A snoozed reminder rings when its snooze is up, not before.
-      if (!isNew || this.snoozed.has(occ.id)) continue
+      if (!isNew) continue
+      // A snoozed reminder rings when its snooze is up, not before. It stands
+      // for this one from now on: only a dismissal later than both ends it.
+      const untilMs = this.snoozed.get(occ.id)
+      if (untilMs !== undefined) {
+        const dueMs = Math.max(this.due.get(occ.id) ?? 0, ring.fireAtMs)
+        this.due.set(occ.id, dueMs)
+        this.state.save(occ.id, untilMs, dueMs)
+        continue
+      }
+      if (this.settled(look, occ, ring.fireAtMs)) continue
 
-      this.ring(occ, nowMs)
+      this.ring(occ, nowMs, ring.fireAtMs)
       changed = true
     }
 
@@ -198,9 +347,10 @@ export class ReminderScheduler {
     if (changed) this.broadcast()
   }
 
-  private ring(occurrence: ExpandedOccurrence, nowMs: number): void {
+  private ring(occurrence: ExpandedOccurrence, nowMs: number, dueMs: number): void {
     this.active.set(occurrence.id, { key: occurrence.id, occurrence })
-    this.state.save(occurrence.id, null)
+    this.due.set(occurrence.id, dueMs)
+    this.state.save(occurrence.id, null, dueMs)
     this.notify(occurrence, nowMs)
   }
 
@@ -225,7 +375,7 @@ export class ReminderScheduler {
       const fresh = current.get(key)
       if (!fresh || endMs(fresh) <= nowMs) {
         this.active.delete(key)
-        this.state.remove(key)
+        this.forget(key)
         changed = true
       } else if (JSON.stringify(fresh) !== JSON.stringify(entry.occurrence)) {
         this.active.set(key, { key, occurrence: fresh })
@@ -235,7 +385,7 @@ export class ReminderScheduler {
     for (const key of this.snoozed.keys()) {
       if (current.has(key)) continue
       this.snoozed.delete(key)
-      this.state.remove(key)
+      this.forget(key)
     }
     return changed
   }
@@ -261,8 +411,8 @@ export class ReminderScheduler {
       body: process.platform === 'linux' ? escapeNotificationMarkup(body) : body,
       silent: false
     })
-    this.onScreen.add(notification)
-    if (this.onScreen.size > MAX_KEPT_NOTIFICATIONS) this.onScreen.delete(this.onScreen.values().next().value!)
+    this.onScreen.set(notification, occ.id)
+    if (this.onScreen.size > MAX_KEPT_NOTIFICATIONS) this.onScreen.delete(this.onScreen.keys().next().value!)
     notification.on('click', () => {
       this.onScreen.delete(notification)
       this.showMainWindow()

@@ -64,19 +64,24 @@ export class CalDavAdapter {
     url: string,
     method: string,
     body?: string,
-    headers: Record<string, string> = {}
+    headers: Record<string, string> = {},
+    timeoutMs?: number
   ): Promise<Response> {
     // Only to the account's own server (mayCarryCredentials); anywhere else the
     // request goes without the password and fails with a 401 instead.
     const auth: Record<string, string> = mayCarryCredentials(this.creds.url, url) ? { Authorization: this.authHeader } : {}
-    return fetchWithTimeout(url, {
-      method,
-      headers: {
-        ...auth,
-        ...headers
+    return fetchWithTimeout(
+      url,
+      {
+        method,
+        headers: {
+          ...auth,
+          ...headers
+        },
+        body
       },
-      body
-    })
+      timeoutMs
+    )
   }
 
   /** The account's calendars, as `listHome` finds them. */
@@ -85,10 +90,11 @@ export class CalDavAdapter {
   }
 
   /**
-   * The calendar collections in the calendar home, and the event templates kept
-   * as a property of the home itself (template-sync.ts), in one PROPFIND.
+   * The calendar collections in the calendar home, and what the home itself
+   * keeps as properties - the event templates (template-sync.ts) and the
+   * dismissed reminders (dismissal-sync.ts) - in one PROPFIND.
    */
-  async listHome(): Promise<{ calendars: CalDavCalendarDescriptor[]; templates?: string }> {
+  async listHome(): Promise<{ calendars: CalDavCalendarDescriptor[]; templates?: string; dismissals?: string }> {
     // No sync-token: nothing uses it, and Radicale rebuilds per-item history to
     // answer it - 2 to 25 s per poll on the home server's 8,000 events, against
     // 1.6 s for the ctag alone, which is all that decides whether to pull.
@@ -102,6 +108,7 @@ export class CalDavAdapter {
     <CS:getctag/>
     <D:current-user-privilege-set/>
     <X:event-templates/>
+    <X:dismissed-reminders/>
   </D:prop>
 </D:propfind>`
 
@@ -121,7 +128,11 @@ export class CalDavAdapter {
     if (!isCompleteMultistatus(xml)) {
       throw new Error(`CalDAV discovery got HTTP ${res.status} without a whole multistatus answer`)
     }
-    return { calendars: parseCalDavMultistatus(xml, this.creds.url), templates: homeProperty(xml, this.creds.url, 'event-templates') }
+    return {
+      calendars: parseCalDavMultistatus(xml, this.creds.url),
+      templates: homeProperty(xml, this.creds.url, 'event-templates'),
+      dismissals: homeProperty(xml, this.creds.url, 'dismissed-reminders')
+    }
   }
 
   /**
@@ -474,11 +485,38 @@ ${refs.join('\n')}
     throw new Error(`CalDAV PROPPATCH failed with HTTP ${res.status}: ${await failureText(res)}`)
   }
 
+  /** The dismissed reminders alone: nothing is listed, so it costs the server next to nothing. */
+  async readDismissals(timeoutMs: number): Promise<string | undefined> {
+    const res = await this.request(
+      this.creds.url,
+      'PROPFIND',
+      `<?xml version="1.0" encoding="utf-8" ?>
+<D:propfind xmlns:D="DAV:" xmlns:X="${XRNCAL_NS}">
+  <D:prop>
+    <X:dismissed-reminders/>
+  </D:prop>
+</D:propfind>`,
+      { Depth: '0', 'Content-Type': 'application/xml; charset=utf-8' },
+      timeoutMs
+    )
+    const xml = res.status === 207 ? await readTextWithin(res, res.url || this.creds.url, MAX_DISCOVERY_BYTES) : ''
+    if (!isCompleteMultistatus(xml)) throw new Error(`CalDAV PROPFIND got HTTP ${res.status} without a whole multistatus answer`)
+    return homeProperty(xml, this.creds.url, 'dismissed-reminders')
+  }
+
+  saveTemplates(text: string): Promise<'saved' | 'refused'> {
+    return this.saveHomeProperty('event-templates', text)
+  }
+
+  saveDismissals(text: string): Promise<'saved' | 'refused'> {
+    return this.saveHomeProperty('dismissed-reminders', text)
+  }
+
   /**
-   * Keep the shared event templates (template-sync.ts) as a property of the
-   * calendar home. 'refused' when the server will not, as for a colour.
+   * Keep a shared text as a property of the calendar home. 'refused' when the
+   * server will not, as for a colour.
    */
-  async saveTemplates(text: string): Promise<'saved' | 'refused'> {
+  private async saveHomeProperty(name: 'event-templates' | 'dismissed-reminders', text: string): Promise<'saved' | 'refused'> {
     const res = await this.request(
       this.creds.url,
       'PROPPATCH',
@@ -486,17 +524,17 @@ ${refs.join('\n')}
 <D:propertyupdate xmlns:D="DAV:" xmlns:X="${XRNCAL_NS}">
   <D:set>
     <D:prop>
-      <X:event-templates>${escapeXml(text)}</X:event-templates>
+      <X:${name}>${escapeXml(text)}</X:${name}>
     </D:prop>
   </D:set>
 </D:propertyupdate>`,
       { 'Content-Type': 'application/xml; charset=utf-8' }
     )
     if (res.status === 207) {
-      const status = propstatStatus(await readTextWithin(res, res.url || this.creds.url, MAX_DISCOVERY_BYTES), 'event-templates')
+      const status = propstatStatus(await readTextWithin(res, res.url || this.creds.url, MAX_DISCOVERY_BYTES), name)
       if (status !== undefined && status < 300) return 'saved'
       if (status === undefined || status < 500) return 'refused'
-      throw new Error(`CalDAV PROPPATCH of the templates failed with ${status}`)
+      throw new Error(`CalDAV PROPPATCH of ${name} failed with ${status}`)
     }
     if (res.ok) return 'saved'
     if (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429) return 'refused'
@@ -513,7 +551,7 @@ ${refs.join('\n')}
   }
 }
 
-/** The namespace of xrncal's own property. xrncal-android asks for the same one. */
+/** The namespace of xrncal's own properties. xrncal-android asks for the same one. */
 const XRNCAL_NS = 'https://github.com/Xernnn/xrncal'
 
 /**
