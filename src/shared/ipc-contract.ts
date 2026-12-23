@@ -26,6 +26,7 @@ import type {
 } from './event-model'
 import type { SuggestTitlesOptions, TitleSuggestion } from './title-suggestions'
 import type { LocationSuggestion } from './location-suggestions'
+import type { SnoozeLength } from './snooze'
 import type { AppSettings } from './settings-contract'
 import type { EventTemplate } from './event-templates'
 import type { OAuthClientForm, OAuthClientInfo, OAuthProvider } from './oauth-client'
@@ -297,8 +298,8 @@ export interface XrncalAPI {
   reminders: {
     listActive: () => Promise<ActiveReminder[]>
     dismiss: (key: string) => Promise<void>
-    /** Take it off screen and ring it again in `minutes`. */
-    snooze: (key: string, minutes: number) => Promise<void>
+    /** Take it off screen and ring it again in so many minutes, or as its event starts. */
+    snooze: (key: string, length: SnoozeLength) => Promise<void>
     onChanged: (callback: (active: ActiveReminder[]) => void) => () => void
   }
   calendars: {

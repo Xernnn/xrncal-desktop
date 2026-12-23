@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Bell, ChevronDown, X } from 'lucide-react'
 import type { ActiveReminder } from '@shared/ipc-contract'
@@ -7,7 +8,7 @@ import { useDisplayPreferences } from '../context/DisplayPreferencesContext'
 import { reminderWhenLabel } from '../lib/reminder-labels'
 import { useNow } from '../hooks/use-now'
 import { useSettings } from '../context/SettingsContext'
-import { SNOOZE_OPTIONS, snoozeMinutesOf } from '@shared/snooze'
+import { SNOOZE_OPTIONS, snoozeMinutesOf, snoozeStartMs, type SnoozeLength } from '@shared/snooze'
 /** Cards shown at once; the rest are counted underneath. */
 const MAX_VISIBLE = 3
 
@@ -16,6 +17,40 @@ interface ReminderStackProps {
   onOpen: (occurrence: ExpandedOccurrence) => void
   /** The cards to start with, before the main process's list comes in (tests). */
   initialActive?: ActiveReminder[]
+}
+
+const snoozeLabel = (t: TFunction, length: SnoozeLength): string => {
+  if (length === 'start') return t('reminders.snoozeStart')
+  return length === 60 ? t('reminders.snoozeHour') : t('reminders.snoozeMinutes', { count: length })
+}
+
+/** The lengths the arrow beside Snooze offers, `minutes` being the one in Settings. */
+export const SnoozeChoices: React.FC<{
+  minutes: number
+  /** The event has yet to start, so "until it starts" is one of them. */
+  untilStart: boolean
+  onPick: (length: SnoozeLength) => void
+  onCancel: () => void
+}> = ({ minutes, untilStart, onPick, onCancel }) => {
+  const { t } = useTranslation()
+  const lengths: SnoozeLength[] = untilStart ? [...SNOOZE_OPTIONS, 'start'] : [...SNOOZE_OPTIONS]
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1">
+      {lengths.map((length) => (
+        <button
+          key={length}
+          type="button"
+          className={length === minutes ? 'gc-btn-primary text-xs' : 'gc-btn text-xs'}
+          onClick={() => onPick(length)}
+        >
+          {snoozeLabel(t, length)}
+        </button>
+      ))}
+      <button type="button" className="ml-auto text-xs text-muted hover:text-primary" onClick={onCancel}>
+        {t('common.cancel')}
+      </button>
+    </div>
+  )
 }
 
 /**
@@ -62,12 +97,10 @@ export const ReminderStack: React.FC<ReminderStackProps> = ({ calendars, onOpen,
     occ.color || calendars.find((c) => c.id === occ.calendarId)?.color || 'var(--color-accent-mark)'
 
   const dismiss = (key: string) => void window.xrncal?.reminders?.dismiss(key)
-  const snooze = (key: string, minutes: number) => {
+  const snooze = (key: string, length: SnoozeLength) => {
     setSnoozing(null)
-    void window.xrncal?.reminders?.snooze(key, minutes)
+    void window.xrncal?.reminders?.snooze(key, length)
   }
-  const lengthLabel = (m: number): string =>
-    m === 60 ? t('reminders.snoozeHour') : t('reminders.snoozeMinutes', { count: m })
 
   return (
     <div className="fixed right-4 bottom-4 z-40 flex w-[320px] max-w-[calc(100vw-32px)] flex-col gap-2">
@@ -100,25 +133,12 @@ export const ReminderStack: React.FC<ReminderStackProps> = ({ calendars, onOpen,
             </div>
 
             {snoozing === key ? (
-              <div className="mt-2 flex flex-wrap items-center gap-1">
-                {SNOOZE_OPTIONS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={m === snoozeMinutes ? 'gc-btn-primary text-xs' : 'gc-btn text-xs'}
-                    onClick={() => snooze(key, m)}
-                  >
-                    {lengthLabel(m)}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="ml-auto text-xs text-muted hover:text-primary"
-                  onClick={() => setSnoozing(null)}
-                >
-                  {t('common.cancel')}
-                </button>
-              </div>
+              <SnoozeChoices
+                minutes={snoozeMinutes}
+                untilStart={snoozeStartMs(occ, now) !== null}
+                onPick={(length) => snooze(key, length)}
+                onCancel={() => setSnoozing(null)}
+              />
             ) : (
               <div className="mt-2 flex items-center gap-1">
                 {occ.meetingUrl && (
@@ -142,7 +162,7 @@ export const ReminderStack: React.FC<ReminderStackProps> = ({ calendars, onOpen,
                     onClick={() => snooze(key, snoozeMinutes)}
                     data-snooze={snoozeMinutes}
                   >
-                    {t('reminders.snoozeFor', { length: lengthLabel(snoozeMinutes) })}
+                    {t('reminders.snoozeFor', { length: snoozeLabel(t, snoozeMinutes) })}
                   </button>
                   <button
                     type="button"

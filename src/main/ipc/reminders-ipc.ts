@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS } from '@shared/ipc-contract'
+import type { SnoozeLength } from '@shared/snooze'
 import { getDatabase } from '../db/database'
 import { ReminderScheduler } from '../notifications/reminder-scheduler'
 
@@ -23,8 +24,8 @@ export function registerReminderIpcHandlers(showMainWindow: () => void): Reminde
 
   ipcMain.handle(IPC_CHANNELS.REMINDERS.LIST_ACTIVE, () => active.listActive())
   ipcMain.handle(IPC_CHANNELS.REMINDERS.DISMISS, (_event, key: string) => active.dismiss(key))
-  ipcMain.handle(IPC_CHANNELS.REMINDERS.SNOOZE, (_event, key: string, minutes: number) =>
-    active.snooze(key, minutes)
+  ipcMain.handle(IPC_CHANNELS.REMINDERS.SNOOZE, (_event, key: string, length: SnoozeLength) =>
+    active.snooze(key, length)
   )
 
   return active

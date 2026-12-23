@@ -10,6 +10,7 @@ import { IPC_CHANNELS, type ActiveReminder } from '@shared/ipc-contract'
 import type { ExpandedOccurrence } from '@shared/event-model'
 import { effectiveReminders, reminderAnchorMs, dueReminders, describeReminderWhen, type DueReminder } from '@shared/reminders'
 import { dismissalKey, dismissalStart } from '@shared/dismissal-sync'
+import { snoozeStartMs, type SnoozeLength } from '@shared/snooze'
 import { formatClockTime } from '@shared/time-format'
 import { sharedDismissals, type SharedDismissals } from '../shared-dismissals'
 
@@ -144,13 +145,15 @@ export class ReminderScheduler {
     this.dismissals.dismiss(uid, dismissalStart(occ.startUtc, occ.allDay), nowMs)
   }
 
-  snooze(key: string, minutes: number, nowMs = Date.now()): void {
+  snooze(key: string, length: SnoozeLength, nowMs = Date.now()): void {
     const entry = this.active.get(key)
-    if (!entry || !(minutes > 0)) return
+    if (!entry) return
+    const untilMs = length === 'start' ? snoozeStartMs(entry.occurrence, nowMs) : nowMs + length * 60_000
+    if (untilMs === null || !(untilMs > nowMs)) return
     this.active.delete(key)
-    this.snoozed.set(key, nowMs + minutes * 60_000)
+    this.snoozed.set(key, untilMs)
     this.due.set(key, nowMs)
-    this.state.save(key, nowMs + minutes * 60_000, nowMs)
+    this.state.save(key, untilMs, nowMs)
     this.broadcast()
   }
 
@@ -305,6 +308,8 @@ export class ReminderScheduler {
       changed = true
     }
 
+    // Rung in this tick because its snooze was up.
+    const back = new Set<string>()
     for (const [key, untilMs] of this.snoozed) {
       const occ = current.get(key)
       const sinceMs = this.due.get(key) ?? 0
@@ -315,6 +320,7 @@ export class ReminderScheduler {
       // Over by the time the snooze is up: nothing left to remind of.
       if (!occ || dismissed || endMs(occ) <= nowMs) continue
       this.ring(occ, nowMs, sinceMs)
+      back.add(key)
       changed = true
     }
 
@@ -338,6 +344,14 @@ export class ReminderScheduler {
         continue
       }
       if (this.settled(look, occ, ring.fireAtMs)) continue
+      // Snoozed until the event starts, with a reminder at the start as well:
+      // the two are one notification.
+      if (back.has(occ.id)) {
+        const dueMs = Math.max(this.due.get(occ.id) ?? 0, ring.fireAtMs)
+        this.due.set(occ.id, dueMs)
+        this.state.save(occ.id, null, dueMs)
+        continue
+      }
 
       this.ring(occ, nowMs, ring.fireAtMs)
       changed = true

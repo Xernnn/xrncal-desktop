@@ -58,8 +58,8 @@ const xrncalApi: XrncalAPI = {
   reminders: {
     listActive: () => ipcRenderer.invoke(IPC_CHANNELS.REMINDERS.LIST_ACTIVE),
     dismiss: (key: string) => ipcRenderer.invoke(IPC_CHANNELS.REMINDERS.DISMISS, key),
-    snooze: (key: string, minutes: number) =>
-      ipcRenderer.invoke(IPC_CHANNELS.REMINDERS.SNOOZE, key, minutes),
+    snooze: (key, length) =>
+      ipcRenderer.invoke(IPC_CHANNELS.REMINDERS.SNOOZE, key, length),
     onChanged: (callback: (active: ActiveReminder[]) => void) => {
       const listener = (_event: unknown, active: ActiveReminder[]): void => callback(active)
       ipcRenderer.on(IPC_CHANNELS.REMINDERS.CHANGED, listener)

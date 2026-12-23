@@ -4,10 +4,10 @@ import { renderToString } from 'react-dom/server'
 import { DateTime } from 'luxon'
 import '../src/renderer/src/i18n'
 import SettingsPanel from '../src/renderer/src/components/SettingsPanel'
-import ReminderStack from '../src/renderer/src/components/ReminderStack'
+import ReminderStack, { SnoozeChoices } from '../src/renderer/src/components/ReminderStack'
 import { SettingsProvider, type SettingsContextValue } from '../src/renderer/src/context/SettingsContext'
 import { DEFAULT_APP_SETTINGS, type AppSettings } from '../src/shared/settings-contract'
-import { SNOOZE_OPTIONS, snoozeMinutesOf } from '../src/shared/snooze'
+import { SNOOZE_OPTIONS, snoozeMinutesOf, snoozeStartMs } from '../src/shared/snooze'
 import type { ExpandedOccurrence } from '../src/shared/event-model'
 
 /**
@@ -98,5 +98,24 @@ describe('a reminder card', () => {
 
   it('keeps the other lengths behind the arrow beside it', () => {
     expect(card(DEFAULT_APP_SETTINGS)).toContain('aria-label="Snooze for…"')
+  })
+
+  it('offers "Until it starts" after the lengths, while the event has yet to start', () => {
+    const choices = (untilStart: boolean): string[] =>
+      [
+        ...renderToString(
+          React.createElement(SnoozeChoices, { minutes: 10, untilStart, onPick: () => {}, onCancel: () => {} })
+        ).matchAll(/<button[^>]*>([^<]*)</g)
+      ].map((m) => m[1])
+    const lengths = ['5 min', '10 min', '15 min', '30 min', '1 hour']
+    expect(choices(true)).toEqual([...lengths, 'Until it starts', 'Cancel'])
+    expect(choices(false)).toEqual([...lengths, 'Cancel'])
+
+    const event = { startUtc: '2026-04-01T09:00:00.000Z', endUtc: '2026-04-01T10:00:00.000Z', allDay: false }
+    const at = Date.parse(event.startUtc)
+    expect(snoozeStartMs(event, at - 1)).toBe(at)
+    expect(snoozeStartMs(event, at)).toBeNull()
+    expect(snoozeStartMs({ ...event, allDay: true }, at - 1)).toBeNull()
+    expect(snoozeStartMs({ ...event, endUtc: event.startUtc }, at - 1)).toBeNull()
   })
 })

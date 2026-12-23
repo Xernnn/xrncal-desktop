@@ -122,7 +122,7 @@ xrncal/
 │       ├── natural-entry.ts     # Dates, times and repeats typed into a new event's title (vi + en), and applying them
 │       ├── jump-date.ts         # The day typed into "go to a date" (Ctrl+G): natural-entry's days plus a month, a year, Tết
 │       ├── save-undo.ts         # A save in the editor, and how to take it back
-│       ├── snooze.ts            # The snooze lengths (the phone's) and the setting's fallback
+│       ├── snooze.ts            # The snooze lengths (the phone's), "until it starts", and the setting's fallback
 │       ├── week-span.ts         # The days Week view draws: the week, Monday to Friday, or 4 or 3 days; paging by them
 │       ├── calendar-sets.ts     # Named sets of shown calendars (Alt+1..9): saving, the changes one makes, the one shown now
 │       ├── template-sync.ts     # The templates as the phone shares them: one text on the CalDAV calendar home, merged by when each was saved or deleted

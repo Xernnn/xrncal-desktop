@@ -299,7 +299,7 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 **Chỗ làm việc**
 - Vẫn chạy ở khay hệ thống khi đóng cửa sổ, và có thể khởi động cùng máy, nên nhắc nhở luôn kêu (`Ctrl+Q` để thoát)
 - Cửa sổ mini luôn-trên-cùng từ khay hệ thống
-- Nhắc nhở cho từng sự kiện (kể cả cả ngày), có nút Tham gia và báo lại bằng một cú bấm theo thời gian chọn trong Cài đặt (5 phút đến 1 giờ, mặc định 10 như trên điện thoại); báo lại và các thẻ nhắc đang hiện vẫn còn sau khi khởi động lại
+- Nhắc nhở cho từng sự kiện (kể cả cả ngày), có nút Tham gia và báo lại bằng một cú bấm theo thời gian chọn trong Cài đặt (5 phút đến 1 giờ, mặc định 10 như trên điện thoại), mũi tên bên cạnh có thời gian khác hoặc đến khi sự kiện bắt đầu; báo lại và các thẻ nhắc đang hiện vẫn còn sau khi khởi động lại
 - Báo thức cho sự kiện trong lịch CalDAV: kêu đến khi bạn tắt, trên điện thoại (qua xrncal cho Android), đồng hồ hoặc cả hai; một ngày của chuỗi lặp có thể đặt riêng
 - Theme sáng / tối / theo hệ thống, màu nhấn, và ảnh nền (bốn ảnh có sẵn, hoặc ảnh của bạn) có làm mờ và làm tối
 - Tìm kiếm không cần gõ dấu ("hop" ra "họp"), gợi ý tiêu đề từ lịch sử của bạn
