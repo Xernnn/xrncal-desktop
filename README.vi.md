@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.7.0-5865F2?style=flat-square" alt="Phiên bản 1.7.0">
+  <img src="https://img.shields.io/badge/version-1.11.0-5865F2?style=flat-square" alt="Phiên bản 1.11.0">
   <img src="https://img.shields.io/badge/Windows-10%2F11-1A73E8?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Linux-AppImage-34C77B?style=flat-square" alt="Linux">
   <img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square" alt="Electron">
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/month-dark.png" alt="xrncal — view Tháng, theme tối: ngày âm trên từng ô, số tuần ISO, một ngày lễ Việt Nam, và các lịch trên máy này, của một tài khoản Google và một máy chủ Nextcloud ở thanh bên" width="880">
+  <img src="docs/assets/screenshots/month-dark.png" alt="xrncal — view Tháng, theme tối: ngày âm trên từng ô, số tuần ISO, một ngày lễ Việt Nam, và ở thanh bên là ba bộ lịch cùng các lịch trên máy này, của một tài khoản Google và một máy chủ Nextcloud" width="880">
 </p>
 
 <p align="center">
@@ -137,13 +137,13 @@ Giao diện và cách dùng của xrncal theo One Calendar (Code Spark), app kh�
 </tr>
 </table>
 
-<sub>Tài khoản và sự kiện đều là dữ liệu bịa, chụp từ mã nguồn 1.2.3.</sub>
+<sub>Tài khoản và sự kiện đều là dữ liệu bịa, chụp từ mã nguồn 1.11.0.</sub>
 
 ---
 
 ## Cài đặt
 
-Chưa có bản release nào: phiên bản 1.7.0 đã nằm trong `package.json`, và workflow release đã sẵn sàng. Trong lúc chờ, hãy [tự build](#tự-build).
+Chưa có bản release nào: phiên bản 1.11.0 đã nằm trong `package.json`, và workflow release đã sẵn sàng. Trong lúc chờ, hãy [tự build](#tự-build).
 
 Bản release sẽ nằm ở **[Releases](https://github.com/Xernnn/xrncal-desktop/releases/latest)**, gồm:
 
@@ -249,12 +249,13 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 - 5 view: Ngày, Tuần, Tháng, Năm, Danh sách — mỗi trang một kỳ; Năm vừa đủ mười hai tháng trên màn hình, tô mỗi ngày theo màu sự kiện và chuyển từng năm một
 - Tuần còn có thể là tuần làm việc (Thứ hai đến Thứ sáu) hoặc 4 hay 3 ngày từ ngày đang xem, chọn trong menu view và được nhớ
 - Bấm vào ô trống hoặc sự kiện để mở cửa sổ sự kiện đầy đủ, hoặc nút Tạo trên thanh tiêu đề; chuột phải vào sự kiện để sửa, nhân bản hoặc xoá, hoặc vào một ngày để tạo sự kiện ở đó
+- Vuốt ngang hai ngón kéo Ngày, Tuần hoặc Tháng theo tay, kỳ kế bên hiện ra cạnh nó; mũi tên, phím và Hôm nay cũng trượt như vậy
 - Kéo-thả, resize mép, quét chọn khoảng giờ
 - Bước snap 15 / 30 / 60 phút, và bước riêng cho danh sách giờ trong cửa sổ sự kiện
 - Sự kiện mới dài bao lâu là do bạn đặt (15 phút đến 2 giờ) khi bấm vào ô trống, bấm chuột phải hoặc nút Tạo; khoảng giờ quét chọn thì giữ nguyên độ dài
 - Thêm biểu tượng cảm xúc trước tiêu đề bằng một nút trong cửa sổ sự kiện ("🍴 Ăn trưa"), những biểu tượng hay dùng nằm trên cùng
 - Gõ thời gian ngay vào tiêu đề: "Họp 3h chiều thứ 6", "Ăn trưa mai 12h30", "Chạy bộ 6h sáng hàng ngày" tự điền ngày, giờ và lặp lại, tiêu đề lưu không kèm những chữ đó; nút × giữ nguyên tiêu đề như đã gõ
-- Mẫu sự kiện: lưu một sự kiện (tiêu đề, độ dài, giờ, lịch, màu, địa điểm, nhắc nhở) bằng nút đánh dấu trong cửa sổ sự kiện, rồi tạo từ mũi tên cạnh nút Tạo hoặc gõ tên mẫu vào tiêu đề sự kiện mới
+- Mẫu sự kiện: lưu một sự kiện (tiêu đề, độ dài, giờ, lịch, màu, địa điểm, nhắc nhở) bằng nút đánh dấu trong cửa sổ sự kiện, rồi tạo từ mũi tên cạnh nút Tạo hoặc gõ tên mẫu vào tiêu đề sự kiện mới (độ dài tính theo đồng hồ, nên mẫu 8 giờ bắt đầu lúc 22:00 vẫn kết thúc lúc 06:00 vào đêm đổi giờ, như trên điện thoại). Có tài khoản CalDAV thì mẫu được dùng chung: app trên điện thoại có cùng danh sách, lưu và xoá ở bên nào cũng được
 - Lặp hàng tháng theo thứ: "Hàng tháng vào Thứ Sáu thứ tư", và "Thứ Sáu cuối cùng" khi ngày bắt đầu nằm trong tuần cuối tháng
 - Lặp lại: lần này / từ đây trở đi / cả chuỗi; một ngày của chuỗi, hoặc phần còn lại, chuyển được sang lịch khác
 - Địa điểm của sự kiện mở trên bản đồ trong trình duyệt bằng nút bên cạnh
@@ -262,9 +263,9 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 - Xoá thì hiện nút Hoàn tác thay vì hỏi trước, và `Ctrl+Z` hoàn tác lần di chuyển, đổi độ dài, sao chép, xoá hoặc lưu trong trình soạn
 - Đến ngày bất kỳ: `Ctrl+G` hoặc bấm vào tên tháng, rồi gõ "15/3/2024", "tháng 3 2023", "thứ 6 tuần sau" hay "tết 2024"
 - In tuần hoặc tháng, hay lưu thành PDF: một trang A4, có cả âm lịch
-- Sự kiện nhiều ngày, cả ngày, số tuần ISO; tuần bắt đầu từ Thứ hai, Chủ nhật hoặc Thứ bảy
+- Sự kiện nhiều ngày, cả ngày (Ngày và Tuần hiện đủ tới mười hàng, nhiều hơn thì cuộn), số tuần ISO; tuần bắt đầu từ Thứ hai, Chủ nhật hoặc Thứ bảy
 - Múi giờ thứ hai cạnh cột giờ cho lịch xuyên quốc gia
-- Bộ lịch: đặt tên cho các lịch đang hiện (Công việc, Gia đình, Tất cả) ở thanh bên, rồi đổi bằng một cú bấm hoặc `Alt+1`…`Alt+9`
+- Bộ lịch: đặt tên cho các lịch đang hiện (Công việc, Gia đình, Tất cả) ở thanh bên, rồi đổi bằng một cú bấm hoặc `Alt+1`…`Alt+9`; lịch đang ẩn vẫn nhắc nhở
 
 </td>
 <td width="50%" valign="top">
@@ -300,8 +301,8 @@ Khi có sự cố, **Cài đặt → Mở tệp nhật ký** mở thư mục ch�
 
 **Chỗ làm việc**
 - Vẫn chạy ở khay hệ thống khi đóng cửa sổ, và có thể khởi động cùng máy, nên nhắc nhở luôn kêu (`Ctrl+Q` để thoát)
-- Cửa sổ mini luôn-trên-cùng từ khay hệ thống
-- Nhắc nhở cho từng sự kiện (kể cả cả ngày), có nút Tham gia và báo lại bằng một cú bấm theo thời gian chọn trong Cài đặt (5 phút đến 1 giờ, mặc định 10 như trên điện thoại), mũi tên bên cạnh có thời gian khác hoặc đến khi sự kiện bắt đầu; báo lại và các thẻ nhắc đang hiện vẫn còn sau khi khởi động lại
+- Cửa sổ mini luôn-trên-cùng từ khay hệ thống; bấm vào một sự kiện trong đó là mở sự kiện ấy
+- Nhắc nhở cho từng sự kiện (kể cả sự kiện cả ngày), từ mọi lịch dù đang hiện hay ẩn, có nút Tham gia và báo lại bằng một cú bấm theo thời gian chọn trong Cài đặt (5 phút đến 1 giờ, mặc định 10 như trên điện thoại), mũi tên bên cạnh có thời gian khác hoặc đến khi sự kiện bắt đầu; báo lại và các thẻ nhắc đang hiện vẫn còn sau khi khởi động lại. Có tài khoản CalDAV thì nhắc nhở đã tắt ở đây cũng biến mất trên app điện thoại, và ngược lại; các nhắc nhở sau của sự kiện vẫn kêu
 - Báo thức cho sự kiện trong lịch CalDAV: kêu đến khi bạn tắt, trên điện thoại (qua xrncal cho Android), đồng hồ hoặc cả hai; một ngày của chuỗi lặp có thể đặt riêng
 - Theme sáng / tối / theo hệ thống, màu nhấn, và ảnh nền (bốn ảnh có sẵn, hoặc ảnh của bạn) có làm mờ và làm tối
 - Tìm kiếm không cần gõ dấu ("hop" ra "họp"), gợi ý tiêu đề từ lịch sử của bạn
@@ -384,7 +385,7 @@ flowchart LR
 | --- | --- | --- |
 | Renderer | `src/renderer` | React 19, 5 view, editor, i18n, theme, cửa sổ mini (`#mini`) |
 | Preload | `src/preload` | `window.xrncal` có type, sandbox bật |
-| Main | `src/main` | SQLite và 35 migration, OAuth, sync, tray, thông báo, sao lưu, cập nhật |
+| Main | `src/main` | SQLite và 38 migration, OAuth, sync, tray, thông báo, sao lưu, cập nhật |
 | Shared | `src/shared` | `CalendarEvent`, `XrncalAPI`, âm lịch, ngày lễ, lặp lại, đọc ngày giờ trong tiêu đề |
 
 Renderer **không bao giờ** import `src/main`; IPC là cây cầu duy nhất, và mọi channel được khai báo tập trung trong `src/shared/ipc-contract.ts`. Chỉ yêu cầu đến từ chính trang của app mới được trả lời. Lịch chỉ đọc (ngày lễ, lịch `.ics` đăng ký) bị chặn ghi ngay ở tầng repo, không phải ở UI. Bản đóng gói tắt chế độ chạy như Node, `NODE_OPTIONS` và inspector của Electron, và không chịu chạy khi có cổng debug.

@@ -1,8 +1,8 @@
 # xrncal — Codebase Summary
 
-**Last updated:** 2026-11-27  
-**Version:** 1.2.3  
-**Build status:** about 1,530 tests in 172 files passing, 0 TypeScript errors, 0 lint errors, clean production build. CI (`.github/workflows/ci.yml`) runs lint + typecheck + tests + build on every push and PR; a `v*` tag runs `.github/workflows/release.yml`.
+**Last updated:** 2026-12-28  
+**Version:** 1.11.0  
+**Build status:** about 1,700 tests in 190 files passing, 0 TypeScript errors, 0 lint errors, clean production build. CI (`.github/workflows/ci.yml`) runs lint + typecheck + tests + build on every push and PR; a `v*` tag runs `.github/workflows/release.yml`.
 
 ---
 
@@ -24,10 +24,10 @@ xrncal/
 │   │   │   ├── templates-ipc.ts # Save or delete an event template, then sync
 │   │   │   └── subscriptions-ipc.ts # Calendars subscribed to by .ics / webcal link
 │   │   ├── db/                  # Database layer
-│   │   │   ├── database.ts      # initDatabase, runMigrations (inline 001-035), seedDefaultData
+│   │   │   ├── database.ts      # initDatabase, runMigrations (inline 001-038), seedDefaultData
 │   │   │   ├── sqlite-driver.ts # ISqliteDatabase abstraction (node:sqlite / better-sqlite3)
 │   │   │   ├── backup.ts        # VACUUM INTO snapshot for Settings → Back up database
-│   │   │   ├── migrations/      # Reference copies of inline migrations 001-029 (030-035 are inline only)
+│   │   │   ├── migrations/      # Reference copies of inline migrations 001-029 (030-038 are inline only)
 │   │   │   └── repos/           # accounts, calendars, events, settings, sync-state, detach-account
 │   │   ├── holidays/            # Generated holiday calendars, extended at startup
 │   │   ├── subscriptions/       # ics-subscription.ts: fetch, store and refresh feeds
@@ -154,7 +154,7 @@ xrncal/
 │       ├── locale-defaults.ts   # A new profile's language, clock and week start from the computer's locale
 │       ├── zone-history.ts      # Where the user was, from when: the zone of an event saved without one; moves added as the computer's zone changes
 │       └── ipc-contract.ts      # IPC_CHANNELS constants and XrncalAPI interface
-├── tests/                       # Vitest unit tests (about 1,530 tests / 172 files); e2e/ drives the built app
+├── tests/                       # Vitest unit tests (about 1,700 tests / 190 files); e2e/ drives the built app
 │   ├── integration/             # CalDAV sync against a real Radicale (`npm run test:caldav`, not in `npm run test`)
 │   └── stubs/electron.ts        # `electron` module stub for main-process tests
 └── docs/
@@ -317,7 +317,7 @@ Key types: `CalendarEvent`, `ExpandedOccurrence`, `Calendar`, `CalendarAccount`,
 
 ---
 
-## Database Schema (35 migrations)
+## Database Schema (38 migrations)
 
 Applied by `runMigrations()` from the inline constants in `src/main/db/database.ts`, each in one
 transaction with the row recording it; the files in `src/main/db/migrations/` are reference copies.
@@ -351,6 +351,12 @@ transaction with the row recording it; the files in `src/main/db/migrations/` ar
 | 027 | Google calendars listed in full once more, so stored series get their EXDATE and RDATE lines |
 | 028 | `create_id`: the id a new event's create went out with, so a lost answer makes no second event |
 | 029 | `calendars.holiday_type`: a holiday subscription is found by its type, not by its name |
+| 030 | The seeded local calendar dropped where it is hidden and empty and an account calendar can be the default |
+| 031 | The Vietnamese holidays emptied, so the start-up refresh writes them again with the lost dates |
+| 032 | Profiles still on the old default reminders moved to 15 minutes, and 12 hours before an all-day event |
+| 033 | `calendar_color_push`: a CalDAV calendar's colour picked here, waiting to be written to the server |
+| 034 | CalDAV calendars and feeds read again once, for times in a zone that came without rules |
+| 035 | `series_end_cleanup`: series whose changed dates past their end come off the CalDAV server at the next sync |
 | 036 | `events.alarm`, `event_exceptions.alarm`: the alarm the phone rings (JSON, `none`, or NULL while not read; on an exception, NULL is the series') |
 | 037 | Indexes for reading a range: single events by their end, series by being series |
 | 038 | `reminder_dismissals`: reminders dismissed here or on the phone; `reminder_state.due_at` |
@@ -374,7 +380,7 @@ tests/
 └── undo-save.test.ts              # Taking back a save: one event, one date, the rest of a series, all of it
 ```
 
-**Total: about 1,580 unit tests across 176 files, all passing**, plus 32 Playwright tests in `e2e/` that
+**Total: about 1,700 unit tests across 190 files, all passing**, plus 41 Playwright tests in `e2e/` that
 drive the built app and 43 in `tests/integration/` that sync with a real Radicale server
 (`docs/deployment-guide.md`, "Running Tests").
 
