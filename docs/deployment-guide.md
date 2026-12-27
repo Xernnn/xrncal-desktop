@@ -47,7 +47,7 @@ npm run typecheck:web    # Renderer (tsconfig.web.json)
 
 ```bash
 npm run test
-# Runs: vitest run (the whole suite, ~1,500 tests)
+# Runs: vitest run (the whole suite, ~1,700 tests)
 ```
 
 Test files live in `tests/` at the project root and use `:memory:` SQLite for database tests.

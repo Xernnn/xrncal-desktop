@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.8.1-5865F2?style=flat-square" alt="Version 1.8.1">
+  <img src="https://img.shields.io/badge/version-1.11.0-5865F2?style=flat-square" alt="Version 1.11.0">
   <img src="https://img.shields.io/badge/Windows-10%2F11-1A73E8?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Linux-AppImage-34C77B?style=flat-square" alt="Linux">
   <img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square" alt="Electron">
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/month-dark.png" alt="xrncal month view in the dark theme: lunar day numbers in every cell, ISO week numbers, a Vietnamese holiday, and calendars from this computer, a Google account and a Nextcloud server in the sidebar" width="880">
+  <img src="docs/assets/screenshots/month-dark.png" alt="xrncal month view in the dark theme: lunar day numbers in every cell, ISO week numbers, a Vietnamese holiday, and in the sidebar three calendar sets and calendars from this computer, a Google account and a Nextcloud server" width="880">
 </p>
 
 <p align="center">
@@ -137,13 +137,13 @@ The way xrncal looks and behaves follows One Calendar (Code Spark), which has no
 </tr>
 </table>
 
-<sub>Made-up accounts and events, captured from the 1.2.3 code.</sub>
+<sub>Made-up accounts and events, captured from the 1.11.0 code.</sub>
 
 ---
 
 ## Install
 
-No release has been published yet: version 1.8.1 is in `package.json`, and the release workflow is ready. Until a release is out, [build it yourself](#build-it-yourself).
+No release has been published yet: version 1.11.0 is in `package.json`, and the release workflow is ready. Until a release is out, [build it yourself](#build-it-yourself).
 
 A release will be at **[Releases](https://github.com/Xernnn/xrncal-desktop/releases/latest)**, with:
 
@@ -302,7 +302,7 @@ If something goes wrong, **Settings → Show log file** opens the folder with `x
 **Workspace**
 - Keeps running in the tray when the window is closed, and can start when you sign in, so reminders always ring (Ctrl+Q quits)
 - Always-on-top mini window from the tray; a click on an event in it opens that event
-- Reminders per event (all-day ones too), from every calendar whether shown or hidden, with a Join button and a one-click snooze by the length set in Settings (5 min to an hour, 10 as on the phone), another length or until the event starts behind the arrow beside it; snoozes and the cards on screen survive a restart. With a CalDAV account, a reminder dismissed here is gone from the phone app too, and the other way round; the event's later reminders still ring
+- Reminders per event (all-day ones too), from every calendar whether shown or hidden, with a Join button and a one-click snooze by the length set in Settings (5 min to an hour, 10 as on the phone); the arrow beside it has the other lengths, and "until the event starts"; snoozes and the cards on screen survive a restart. With a CalDAV account, a reminder dismissed here is gone from the phone app too, and the other way round; the event's later reminders still ring
 - An alarm on an event in a CalDAV calendar, which rings until it is stopped, on the phone (through xrncal for Android), a watch or both; one date of a series can have its own
 - Light / dark / system theme, an accent colour, and a wallpaper (four ship with the app, or your own picture) with blur and darkness
 - Search that ignores accents ("hop" finds "họp"), title suggestions from your own history
@@ -385,7 +385,7 @@ flowchart LR
 | --- | --- | --- |
 | Renderer | `src/renderer` | React 19, five views, editor, i18n, theming, the mini window (`#mini`) |
 | Preload | `src/preload` | Typed `window.xrncal`, sandbox on |
-| Main | `src/main` | SQLite and its 35 migrations, OAuth, sync, tray, notifications, backups, updates |
+| Main | `src/main` | SQLite and its 38 migrations, OAuth, sync, tray, notifications, backups, updates |
 | Shared | `src/shared` | `CalendarEvent`, `XrncalAPI`, lunar calendar, holidays, recurrence, title parsing |
 
 The renderer **never** imports `src/main`; IPC is the only bridge, and every channel is declared in one place, `src/shared/ipc-contract.ts`. Requests are answered only when they come from the app's own page. Read-only calendars (holiday subscriptions, `.ics` feeds) are rejected in the repo layer rather than the UI, so no code path can write to them. Packaged builds turn off Electron's run-as-Node, `NODE_OPTIONS` and inspector switches, and refuse to start with a debugging port.

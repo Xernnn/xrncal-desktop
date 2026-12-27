@@ -1,7 +1,7 @@
 # xrncal — Project Roadmap
 
-**Last updated:** 2026-12-02  
-**Current version:** 1.2.3 (in package.json; no release published yet)
+**Last updated:** 2026-12-28  
+**Current version:** 1.11.0 (in package.json; no release published yet)
 
 ---
 
@@ -247,4 +247,5 @@ The following ideas are outside the current URD scope and require a URD change b
 | 0.3.0 | iCloud CalDAV best-effort validated. Fedora AppImage. |
 | 1.0.0 | Stable release after daily driver validation on both OS targets. |
 | 1.2.0 | 2026-11: the number says how far along the app is - 1.0 once it has replaced what it was built to replace and is used every day. Not yet published as a release. |
-| 1.2.3 | Now (2026-12): 1.2.1-1.2.3 are fixes (calendars deleted on the server, native Wayland, time zones without rules, series edits, ten all-day rows). |
+| 1.2.3 | 2026-12: 1.2.1-1.2.3 are fixes (calendars deleted on the server, native Wayland, time zones without rules, series edits, ten all-day rows). |
+| 1.11.0 | Now (2026-12): since 1.3, go to a typed date, templates and calendar sets, work week and 3 or 4 days, links from outside, swipes, alarms on the phone, templates and dismissed reminders shared with the phone, links in notes, an event's place on a map, Undo of a save. |
