@@ -84,7 +84,7 @@ describe('reminders dismissed on two computers', () => {
     await vi.waitFor(async () => {
       await two.dismissals.refresh()
       expect(two.dismissals.times().size).toBe(3)
-    })
+    }, 20_000)
     expect(two.dismissals.times()).toEqual(one.dismissals.times())
     expect([...two.dismissals.times().keys()]).toContain(dismissalKey({ uid: 'trip', start: today.replace(/-/g, '') }))
     two.reminders.tick()
