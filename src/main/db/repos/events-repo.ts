@@ -296,47 +296,77 @@ export function fromFirstDate(series: CalendarEvent, request: { scope: string; o
 /** How far back a series' dates are looked for before a range (expandOccurrences' MAX_LOOK_BACK_MS). */
 const LOOK_BACK_MS = 366 * 86_400_000
 
-/** When each counted series last starts, by id and version: walked once, not on every query. */
-const countedEnds = new Map<string, number | null>()
-const COUNTED_ENDS_KEPT = 5_000
+/** What is known of where a counted series ends. */
+interface CountedEnd {
+  /** When its last date starts; null while no walk has come to it. */
+  last: number | null
+  /** The walk got this far without coming to it. */
+  runsPast: number
+}
+
+/** By series and version, so a series is walked once and not on every query. Oldest used first. */
+const countedEnds = new Map<string, CountedEnd>()
+const COUNTED_ENDS_KEPT = 20_000
+
+/** How far past the range asked about a counted series is walked, so that
+ *  neither the next month nor the next reminder check walks it again. */
+const COUNTED_WALK_AHEAD_MS = 366 * 86_400_000
+
+/** What one query may spend on finding where a calendar's counted series end
+ *  (see bounded-rrule.ts for the units): some thousand ordinary ones. The
+ *  others are taken as still running, which is only slower, and are walked by
+ *  the queries after it. */
+const countedEndsBudget = (): ExpansionBudget => ({ remaining: 1_000_000, occurrencesLeft: 20_000 })
 
 /**
- * The last moment a series can start at: by its UNTIL, or for one that ends
- * with a COUNT, its last date, walked once and kept until the series changes.
- * Null when it runs on, or its end could not be walked in full.
+ * Whether the last date the rule itself gives starts before `beforeMs`: by its
+ * UNTIL, or for one that ends with a COUNT, by walking it.
+ *
+ * Only as far as the range, on an allowance the calendar's series share. The
+ * walk went on for two centuries and nothing metered it, so one 200-byte event
+ * (FREQ=DAILY;COUNT=99999) froze the app for three seconds, one with a time for
+ * every hour for half a minute, and a feed of them at every launch.
  */
-function lastStartMs(series: CalendarEvent): number | null {
+function ruleEndsBefore(series: CalendarEvent, beforeMs: number, budget: ExpansionBudget): boolean {
   const rule = series.rrule
-  if (!rule) return null
+  if (!rule) return false
   const until = seriesEndMs(rule, series.allDay)
-  if (until !== null) return until
+  if (until !== null) return until < beforeMs
   const count = /(?:^|;)COUNT=(\d+)/i.exec(rule)
-  if (!count) return null
+  if (!count || !(Date.parse(series.dtStartUtc) < beforeMs)) return false
+
   const key = `${series.id}|${series.updatedAt}|${series.dtStartUtc}|${rule}`
-  if (countedEnds.has(key)) return countedEnds.get(key)!
+  const known = countedEnds.get(key)
+  if (known) {
+    countedEnds.delete(key)
+    countedEnds.set(key, known)
+    if (known.last !== null) return known.last < beforeMs
+    if (beforeMs <= known.runsPast) return false
+  }
+  if (budget.remaining <= 0 || budget.occurrencesLeft! <= 0) return false
+  const runsPast = beforeMs + COUNTED_WALK_AHEAD_MS
   const dates = expandOccurrences(
     { ...series, exdate: undefined },
     [],
     series.dtStartUtc,
-    new Date(Date.parse(series.dtStartUtc) + 200 * 366 * 86_400_000).toISOString()
+    new Date(runsPast).toISOString(),
+    undefined,
+    budget
   )
-  // A walk cut short by its allowance has not reached the end.
-  const end = dates.length === Number(count[1]) ? Date.parse(dates[dates.length - 1].originalStartUtc) : null
-  if (countedEnds.size >= COUNTED_ENDS_KEPT) countedEnds.clear()
-  countedEnds.set(key, end)
-  return end
+  // Fewer: it runs on, or the walk was cut short and cannot say.
+  const last = dates.length === Number(count[1]) ? Date.parse(dates[dates.length - 1].originalStartUtc) : null
+  if (!known && countedEnds.size >= COUNTED_ENDS_KEPT) countedEnds.delete(countedEnds.keys().next().value!)
+  countedEnds.set(key, { last, runsPast })
+  return last !== null && last < beforeMs
 }
 
 /**
- * Whether a series has nothing to show from `fromMs` on: its last date ended
- * before, and none of its dates was moved into reach. Most of a calendar's
- * history is series like that, and each cost a walk of its rule on every
- * query - the views and the reminder check every 30 seconds.
+ * Whether one of a series' dates was moved to where it ends at `fromMs` or
+ * later: what a series that is over can still show.
  */
-function seriesOverBefore(series: CalendarEvent, exceptions: readonly EventException[], fromMs: number): boolean {
-  if (!ruleOverBefore(series, fromMs)) return false
+function movedPast(series: CalendarEvent, exceptions: readonly EventException[], fromMs: number): boolean {
   const lengthMs = seriesLengthMs(series)
-  return !exceptions.some(
+  return exceptions.some(
     (ex) => !ex.isCancelled && ex.dtStartUtc !== undefined && Date.parse(ex.dtEndUtc ?? ex.dtStartUtc) + lengthMs >= fromMs
   )
 }
@@ -344,10 +374,13 @@ function seriesOverBefore(series: CalendarEvent, exceptions: readonly EventExcep
 const seriesLengthMs = (series: CalendarEvent): number =>
   Math.min(Math.max(0, Date.parse(series.dtEndUtc) - Date.parse(series.dtStartUtc)), LOOK_BACK_MS)
 
-/** Whether the last date the rule itself gives ended before `fromMs`. */
-function ruleOverBefore(series: CalendarEvent, fromMs: number): boolean {
-  const last = lastStartMs(series)
-  return last !== null && last + seriesLengthMs(series) < fromMs
+/**
+ * Whether the last date the rule itself gives ended before `fromMs`. Most of a
+ * calendar's history is series like that, and each cost a walk of its rule on
+ * every query - the views and the reminder check every 30 seconds.
+ */
+function ruleOverBefore(series: CalendarEvent, fromMs: number, budget: ExpansionBudget): boolean {
+  return ruleEndsBefore(series, fromMs - seriesLengthMs(series), budget)
 }
 
 /** Calendars whose series have filled a query's share of dates (see
@@ -1623,12 +1656,20 @@ export class EventsRepo {
     const events = rows.map(mapRowToEvent)
     // Most series are over, with years of changed dates behind them. Of those
     // only a date moved into reach could still show; the rest are not loaded.
-    const over = new Set(events.filter((e) => e.rrule && !e.lunarRule && ruleOverBefore(e, fromMs)).map((e) => e.id))
+    const endsBudgets = new Map<string, ExpansionBudget>()
+    const endsBudget = (calendarId: string): ExpansionBudget => {
+      const budget = endsBudgets.get(calendarId) ?? countedEndsBudget()
+      endsBudgets.set(calendarId, budget)
+      return budget
+    }
+    const over = new Set(
+      events.filter((e) => e.rrule && !e.lunarRule && ruleOverBefore(e, fromMs, endsBudget(e.calendarId))).map((e) => e.id)
+    )
     const running = events.filter((e) => (e.rrule || e.lunarRule) && !over.has(e.id)).map((e) => e.id)
     const exceptionsByMaster = this.getExceptionsForEvents(running)
     const movedByMaster = this.getExceptionsForEvents([...over], true)
     const inReach = events
-      .filter((e) => over.has(e.id) && !seriesOverBefore(e, movedByMaster.get(e.id) ?? [], fromMs))
+      .filter((e) => over.has(e.id) && movedPast(e, movedByMaster.get(e.id) ?? [], fromMs))
       .map((e) => e.id)
     for (const [id, all] of this.getExceptionsForEvents(inReach)) exceptionsByMaster.set(id, all)
     const shownAfterAll = new Set(inReach)
