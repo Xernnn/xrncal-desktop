@@ -77,9 +77,16 @@ export class SyncStateRepo {
       .run(calendarId, token, new Date().toISOString())
   }
 
-  /** Record a completed pull. `pulled` is included in the status for triage. */
+  /**
+   * Record a completed pull. `pulled` is included in the status for triage.
+   *
+   * One like the last is written down once an hour at most: a poll with
+   * nothing new, every 20 s with the window in use, waited for the disk once
+   * for every calendar.
+   */
   recordSuccess(calendarId: string, pulled: number): void {
     const now = new Date().toISOString()
+    const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
     this.db
       .prepare(
         `INSERT INTO sync_state (calendar_id, sync_status, error_message, last_synced_at, updated_at)
@@ -88,9 +95,11 @@ export class SyncStateRepo {
            sync_status = excluded.sync_status,
            error_message = NULL,
            last_synced_at = excluded.last_synced_at,
-           updated_at = excluded.updated_at`
+           updated_at = excluded.updated_at
+         WHERE sync_status IS NOT excluded.sync_status OR error_message IS NOT NULL
+           OR last_synced_at IS NULL OR last_synced_at NOT BETWEEN ? AND excluded.last_synced_at`
       )
-      .run(calendarId, `ok:${pulled}`, now, now)
+      .run(calendarId, `ok:${pulled}`, now, now, hourAgo)
   }
 
   /**
