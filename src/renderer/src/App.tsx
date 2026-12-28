@@ -603,7 +603,9 @@ const CalendarApp: React.FC = () => {
     drop: handleDropOnDate,
     dropAllDay: handleWeekAllDayDrop,
     resize: handleResizeCommit,
-    resizeEnd: markPointerBusyEnd
+    resizeEnd: markPointerBusyEnd,
+    addEvent: () => openEditorForDate(anchorDate),
+    nearEdge: extendList
   })
   const renderPage = (view: PagedView, anchor: DateTime, active: boolean): React.ReactNode => {
     const shared = {
@@ -821,9 +823,9 @@ const CalendarApp: React.FC = () => {
               occurrences={occurrences}
               showLunar={settings.showLunar}
               selectedOccurrenceId={selection?.occurrenceId}
-              onSelectOccurrence={handleSelectOccurrence}
-              onAddEvent={() => openEditorForDate(anchorDate)}
-              onNearEdge={extendList}
+              onSelectOccurrence={on.selectOccurrence}
+              onAddEvent={on.addEvent}
+              onNearEdge={on.nearEdge}
             />
           )}
           </div>
