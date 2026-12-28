@@ -143,7 +143,9 @@ export function useSlotDragSelect(options: {
 
       const follow = (): void => {
         drag.currentMinutes = minutesAt(drag.clientY)
-        setPreview(buildPreview(drag))
+        const next = buildPreview(drag)
+        // The same times are the same box: the page is drawn once per step.
+        setPreview((shown) => (shown && next && shown.label === next.label ? shown : next))
       }
 
       const onMove = (ev: MouseEvent): void => {

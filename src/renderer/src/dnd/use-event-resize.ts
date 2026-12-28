@@ -100,7 +100,9 @@ export function useEventResize(options: {
         label: formatResizeTooltip(session.edge, next.start, next.end, timeFormat)
       }
       previewRef.current = nextPreview
-      setPreview(nextPreview)
+      // The label says the edge's time and the length, so the same one is the
+      // same span: the page is drawn once per step, not once per pixel.
+      setPreview((shown) => (shown?.label === nextPreview.label ? shown : nextPreview))
 
       const scroller = scrollerRef?.current
       if (scroller) {
