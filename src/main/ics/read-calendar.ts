@@ -11,9 +11,20 @@ import ICAL from 'ical.js'
  */
 export function readCalendar(ics: string): ICAL.Component {
   refuseEndlessParameters(ics)
-  const root = new ICAL.Component(ICAL.parse(ics))
+  const parsed = ICAL.parse(ics)
+  const root = new ICAL.Component(Array.isArray(parsed[0]) ? asOneCalendar(parsed) : parsed)
   prepareZones(root)
   return root
+}
+
+/**
+ * A file may hold several calendars one after another (RFC 5545 3.4), as
+ * exports put together from more than one do. ical.js gives those as a list,
+ * which is no component: reading it failed the whole file. What they hold,
+ * under the first one's name.
+ */
+function asOneCalendar(calendars: [string, unknown[], unknown[]][]): unknown[] {
+  return ['vcalendar', calendars[0][1], calendars.filter(([name]) => name === 'vcalendar').flatMap(([, , held]) => held)]
 }
 
 /**

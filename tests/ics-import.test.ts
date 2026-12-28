@@ -62,4 +62,19 @@ describe('.ics import', () => {
     expect(event.attendees).toEqual([])
     expect(event.reminders).toEqual([{ minutesBefore: 15 }])
   })
+
+  it('reads a file that holds one calendar after another', () => {
+    const db = initDatabase(':memory:')
+    registerCalendarIpcHandlers()
+    const named = (uid: string, title: string) => ICS.replace('meeting-1@', `${uid}@`).replace('SUMMARY:Planning', `SUMMARY:${title}`)
+    const both = `${named('first', 'Budget')}\r\n${named('second', 'Review')}\r\n`
+
+    const result = handlers.get(IPC_CHANNELS.ICS.IMPORT)!({}, 'calendar-local-default', both) as {
+      importedCount: number
+    }
+
+    expect(result.importedCount).toBe(2)
+    const titles = db.prepare("SELECT title FROM events WHERE title IN ('Budget', 'Review') ORDER BY title").all()
+    expect(titles.map((e) => e.title)).toEqual(['Budget', 'Review'])
+  })
 })
