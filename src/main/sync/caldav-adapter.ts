@@ -158,6 +158,12 @@ export class CalDavAdapter {
 
     const home = await this.propHref(principal, 'calendar-home-set')
     if (!home) return { url: start, calendars: [] }
+    // The home becomes the account's address, which is where the password goes
+    // from then on. One the password may not go to now must not become it: a
+    // host that answered without asking for the password got it at the next sync.
+    if (!mayCarryCredentials(start, home)) {
+      throw new Error(`This server says its calendars are at ${home.slice(0, 200)}`)
+    }
 
     return { url: home, calendars: await this.calendarsAt(home) }
   }
