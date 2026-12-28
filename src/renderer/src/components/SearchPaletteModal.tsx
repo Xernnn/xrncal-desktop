@@ -62,8 +62,10 @@ export const SearchPaletteModal: React.FC<SearchPaletteModalProps> = ({
   const { timeFormat } = useDisplayPreferences()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<EventSearchResult[]>([])
+  // What the last search to finish looked for; anything else typed is still
+  // being searched for, from the first keystroke.
+  const [searched, setSearched] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
-  const [isLoading, setIsLoading] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const { ref: dialogRef, onKeyDown: onDialogKeyDown } = useDialogFocus<HTMLDivElement>(isOpen)
 
@@ -72,7 +74,9 @@ export const SearchPaletteModal: React.FC<SearchPaletteModalProps> = ({
   /** An empty search shows nothing, not what the last one found. */
   function changeQuery(next: string): void {
     setQuery(next)
-    if (!next.trim()) setResults([])
+    if (next.trim()) return
+    setResults([])
+    setSearched('')
   }
 
   // Opening starts at the top; closing forgets the search. Adjusted while
@@ -100,7 +104,6 @@ export const SearchPaletteModal: React.FC<SearchPaletteModalProps> = ({
     let stale = false
     const timer = setTimeout(async () => {
       if (!window.xrncal?.events?.search) return
-      setIsLoading(true)
       try {
         const res = await window.xrncal.events.search(trimmed, 30)
         if (stale) return
@@ -109,7 +112,7 @@ export const SearchPaletteModal: React.FC<SearchPaletteModalProps> = ({
       } catch {
         // Keep the previous results; the next keystroke searches again.
       } finally {
-        if (!stale) setIsLoading(false)
+        if (!stale) setSearched(trimmed)
       }
     }, 150)
 
@@ -143,6 +146,7 @@ export const SearchPaletteModal: React.FC<SearchPaletteModalProps> = ({
   }
 
   if (!isOpen) return null
+  const wanted = query.trim()
 
   return (
     <div
@@ -186,11 +190,11 @@ export const SearchPaletteModal: React.FC<SearchPaletteModalProps> = ({
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {/* The last results stay up while the next search runs: hiding them
               behind this made the list flicker on every keystroke. */}
-          {isLoading && results.length === 0 && (
+          {wanted && searched !== wanted && results.length === 0 && (
             <div className="p-8 text-center text-xs text-slate-400">{t('search.searching')}</div>
           )}
 
-          {!isLoading && query.trim() && results.length === 0 && (
+          {wanted && searched === wanted && results.length === 0 && (
             <div className="p-8 text-center text-xs text-slate-500">
               {t('search.noResults')}
             </div>
