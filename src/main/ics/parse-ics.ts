@@ -4,6 +4,7 @@ import { DateTime, IANAZone } from 'luxon'
 import type { Attendee, AttendeeResponseStatus, CreateEventInput, EventException } from '@shared/event-model'
 import { ALARM_PROPERTY, asEventAlarm, type EventAlarm } from '@shared/event-alarm'
 import { normalizeReminders, type EventReminder } from '@shared/reminders'
+import { isAddable, readCalendar } from './read-calendar'
 
 export const MAX_ICS_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB cap
 
@@ -41,6 +42,9 @@ interface IcalTimeParts {
   toJSDate(): Date
 }
 
+/** The last year a time is read by its file's VTIMEZONE; later ones go by the zone's name. */
+const LAST_YEAR_BY_BLOCK = 2100
+
 /** A VTIMEZONE with no STANDARD or DAYLIGHT in it: a name, and nothing about its offsets. */
 export function hasNoRules(vtimezone: ICAL.Component): boolean {
   return !vtimezone.getFirstSubcomponent('standard') && !vtimezone.getFirstSubcomponent('daylight')
@@ -62,8 +66,11 @@ export function hasNoRules(vtimezone: ICAL.Component): boolean {
 export function unreadZoneInstant(time: IcalTimeParts): DateTime | undefined {
   if (time.isDate) return undefined
   const missing = Boolean(time.timezone) && time.zone?.tzid === 'floating'
-  const empty = !missing && Boolean(time.zone?.component) && hasNoRules(time.zone!.component!)
-  if (!missing && !empty) return undefined
+  const block = missing ? undefined : time.zone?.component
+  // ical.js lists a zone's changes again, up to its year, for each time later
+  // than the last: nothing is lost by the name alone that far ahead.
+  const unread = Boolean(block) && (hasNoRules(block!) || time.year > LAST_YEAR_BY_BLOCK)
+  if (!missing && !unread) return undefined
   const name = missing ? time.timezone! : time.zone!.tzid
   const fields = { year: time.year, month: time.month, day: time.day, hour: time.hour, minute: time.minute, second: time.second }
   if (IANAZone.isValidZone(name)) {
@@ -71,7 +78,7 @@ export function unreadZoneInstant(time: IcalTimeParts): DateTime | undefined {
     if (zoned.isValid) return zoned
   }
   // ical.js reads a missing zone so already; a rule-less one it would read as UTC.
-  return empty ? DateTime.fromObject(fields, { zone: 'local' }) : undefined
+  return unread ? DateTime.fromObject(fields, { zone: 'local' }) : undefined
 }
 
 /**
@@ -274,14 +281,13 @@ export function parseIcsContent(icsContent: string, targetCalendarId: string): P
     return { events: [], exceptions: [], skipped: 0 }
   }
 
-  let jcal: unknown[]
+  let comp: ICAL.Component
   try {
-    jcal = ICAL.parse(icsContent)
+    comp = readCalendar(icsContent)
   } catch (err) {
     throw new Error(`Failed to parse iCalendar format: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
   }
 
-  const comp = new ICAL.Component(jcal)
   const vEvents = comp.getAllSubcomponents('vevent')
 
   const events: (CreateEventInput & { uid?: string })[] = []
@@ -290,7 +296,9 @@ export function parseIcsContent(icsContent: string, targetCalendarId: string): P
 
   for (const vEvent of vEvents) {
     try {
-      const icalEvent = new ICAL.Event(vEvent)
+      // Given no exceptions, it does not look for its own among all the file's
+      // events, once for each of them: 8,000 events took 9 s to read.
+      const icalEvent = new ICAL.Event(vEvent, { exceptions: [] })
       const uid = icalEvent.uid || `ics_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
       const summary = icalEvent.summary || 'Untitled Event'
       const description = icalEvent.description || undefined
@@ -302,6 +310,8 @@ export function parseIcsContent(icsContent: string, targetCalendarId: string): P
       // would have brought that date back.
       const hasStart = vEvent.hasProperty('dtstart')
       const startInfo = hasStart ? icalTimeToIso(icalEvent.startDate) : undefined
+      const duration = vEvent.hasProperty('dtend') ? null : vEvent.getFirstPropertyValue('duration')
+      if (duration instanceof ICAL.Duration && !isAddable(duration)) throw new Error('A VEVENT lasts for ever')
       const endInfo = hasStart ? icalTimeToIso(icalEvent.endDate) : undefined
 
       // Check if this VEVENT is an occurrence exception (RECURRENCE-ID present)

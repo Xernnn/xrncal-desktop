@@ -4,6 +4,7 @@ import { ALARM_PROPERTY } from '@shared/event-alarm'
 import { normalizeReminders, type EventReminder } from '@shared/reminders'
 import { seriesEndMs } from '@shared/series-update'
 import { alarmAsReminder, hasNoRules, unreadZoneInstant } from './parse-ics'
+import { isAddable, readCalendar } from './read-calendar'
 
 /**
  * Carrying what the server's copy of an event holds, and xrncal does not model,
@@ -65,8 +66,8 @@ const OWNED_PARAMS = new Set(['cn', 'cutype', 'role', 'partstat', 'schedule-stat
 const TIMING = ['dtstart', 'dtend', 'recurrence-id', 'exdate']
 
 export function mergeServerCopy(generated: string, serverCopy: string, options: ServerCopyOptions = {}): string {
-  const out = new ICAL.Component(ICAL.parse(generated))
-  const src = new ICAL.Component(ICAL.parse(serverCopy))
+  const out = readCalendar(generated)
+  const src = readCalendar(serverCopy)
   // A resource in a calendar collection must not carry METHOD (RFC 4791 4.1).
   out.removeAllProperties('method')
 
@@ -143,7 +144,7 @@ export function answerOccurrences(
   serverCopy: string,
   answers: readonly OccurrenceAnswer[]
 ): { ics: string | null; changed: boolean } {
-  const root = new ICAL.Component(ICAL.parse(serverCopy))
+  const root = readCalendar(serverCopy)
   let changed = false
   for (const answer of answers) {
     const ev = root
@@ -181,7 +182,7 @@ export function answerOccurrences(
  * is what a push from here no longer sends.
  */
 export function withoutChangesPastEnd(ics: string): string | null {
-  const root = new ICAL.Component(ICAL.parse(ics))
+  const root = readCalendar(ics)
   const events = root.getAllSubcomponents('vevent')
   const series = events.find((e) => !e.hasProperty('recurrence-id'))
   const rule = series?.getFirstPropertyValue('rrule')
@@ -319,7 +320,7 @@ function timingOf(c: ICAL.Component): string {
   const start = c.getFirstPropertyValue('dtstart')
   let end: unknown = c.getFirstPropertyValue('dtend')
   const duration = c.getFirstPropertyValue('duration')
-  if (!end && start instanceof ICAL.Time && duration instanceof ICAL.Duration) {
+  if (!end && start instanceof ICAL.Time && duration instanceof ICAL.Duration && isAddable(duration)) {
     const e = start.clone()
     e.addDuration(duration)
     end = e
