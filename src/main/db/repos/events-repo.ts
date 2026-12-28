@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { ISqliteDatabase } from '../sqlite-driver'
 import type {
   CalendarEvent,
@@ -1265,6 +1266,27 @@ export class EventsRepo {
           .run(now, id, push.sentUpdatedAt).changes > 0
       return this.recordWhereProviderHasIt(id, push.calendarId) && clean
     })()
+  }
+
+  /**
+   * The UID event `id` is written to a CalDAV calendar with as a resource of its
+   * own: the one it has, unless another event there has it too - the same file
+   * imported a second time, a meeting kept in two calendars that became one.
+   * A server holds one resource for a UID, so the second event went over the
+   * first one's, its address could not be stored for both, and every sync
+   * wrote it again; it gets a UID of its own instead, and both are kept.
+   */
+  uidForNewResource(id: string, calendarId: string, uid: string): string {
+    const taken = this.db
+      .prepare(
+        `SELECT 1 AS found FROM events
+         WHERE uid = ? AND calendar_id = ? AND provider_event_id IS NOT NULL AND is_deleted = 0 AND id <> ? LIMIT 1`
+      )
+      .get<{ found: number }>(uid, calendarId, id)
+    if (!taken) return uid
+    const own = randomUUID()
+    this.db.prepare('UPDATE events SET uid = ? WHERE id = ?').run(own, id)
+    return own
   }
 
   /**

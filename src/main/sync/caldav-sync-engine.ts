@@ -799,13 +799,15 @@ export class CalDavSyncEngine {
           // server never goes without it.
           const movedFrom =
             row.moved_from_calendar_id && row.moved_from_calendar_id !== calendarId ? row.moved_from_calendar_id : null
+          const providerEventId = movedFrom ? undefined : row.provider_event_id || undefined
+          const uid = providerEventId ? row.uid : this.eventsRepo.uidForNewResource(row.id, calendarId, row.uid)
           const pushRes = await adapter.pushEvent(
             calendar,
             {
               id: row.id,
-              providerEventId: movedFrom ? undefined : row.provider_event_id || undefined,
+              providerEventId,
               calendarId: row.calendar_id,
-              uid: row.uid,
+              uid,
               title: row.title,
               notes: row.notes ?? undefined,
               location: row.location ?? undefined,
