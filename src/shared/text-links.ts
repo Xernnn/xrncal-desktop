@@ -29,18 +29,23 @@ export function linksIn(text: string): string[] {
 /** Without the punctuation of the sentence it stands in. */
 function trimEnd(match: string): string {
   let end = match.length
+  // Counted once: again for each bracket taken off, 40,000 of them in the
+  // notes of an invitation froze the editor for 11 s.
+  let unopened = count(match, ')') - count(match, '(')
   while (end > 0) {
     const last = match[end - 1]
     if (".,;:!?'’‘*".includes(last)) end--
-    else if (last === ')' && count(match, '(', end) < count(match, ')', end)) end--
-    else break
+    else if (last === ')' && unopened > 0) {
+      end--
+      unopened--
+    } else break
   }
   return match.slice(0, end)
 }
 
-function count(text: string, char: string, end: number): number {
+function count(text: string, char: string): number {
   let n = 0
-  for (let i = 0; i < end; i++) if (text[i] === char) n++
+  for (let i = 0; i < text.length; i++) if (text[i] === char) n++
   return n
 }
 
