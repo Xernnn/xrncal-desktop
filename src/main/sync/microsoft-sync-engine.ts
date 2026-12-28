@@ -856,7 +856,12 @@ export class MicrosoftSyncEngine {
     return { pushedCount, errorCount }
   }
 
-  /** Resolve a master + original start time to Graph's own id for that instance. */
+  /**
+   * Graph's own id for the instance of a series that was at `originalStartUtc`
+   * before any move, or null. Never merely the first one listed: the listing
+   * holds whatever overlaps that moment, so with the wanted one gone, an edit
+   * or a cancellation went onto a different date.
+   */
   private async findInstanceId(
     masterEventId: string,
     originalStartUtc: string,
@@ -880,16 +885,15 @@ export class MicrosoftSyncEngine {
 
     const data = await res.json()
     const items: MicrosoftGraphApiEvent[] = data.value || []
-    const targetMs = origin.getTime()
-
-    for (const item of items) {
-      const raw = item.start?.dateTime
-      if (!raw) continue
+    const offBy = (time: string | undefined): number =>
       // Graph returns a zone-less local string alongside the requested timeZone.
-      const parsed = new Date(raw.endsWith('Z') ? raw : `${raw}Z`)
-      if (Math.abs(parsed.getTime() - targetMs) < 1000) return item.id
-    }
-    return items[0]?.id ?? null
+      time ? Math.abs(Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(time) ? time : `${time}Z`) - origin.getTime()) : NaN
+    // At that time now, and not moved there from another date. An all-day
+    // date's original start may be midnight in some zone, not in UTC.
+    const isIt = (item: MicrosoftGraphApiEvent): boolean =>
+      offBy(item.start?.dateTime) < 1000 &&
+      (!item.originalStart || offBy(item.originalStart) <= (item.isAllDay ? 12 * 3_600_000 : 1000))
+    return (items.find((item) => offBy(item.originalStart) < 1000) ?? items.find(isIt))?.id ?? null
   }
 
   /**
