@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { DateTime, Settings } from 'luxon'
 import {
   sortForCursor,
@@ -61,6 +61,22 @@ describe('sortForCursor', () => {
     ]
     sortForCursor(list)
     expect(ids(list)).toEqual(['b', 'a'])
+  })
+
+  // Read inside the comparison, a year of 2,000 events parsed 40,000 dates
+  // and held the window up for a fifth of a second.
+  it('reads each date once, however many there are', () => {
+    const list = Array.from({ length: 200 }, (_, i) => {
+      const start = new Date(Date.UTC(2026, 0, 1 + ((i * 37) % 200), 9)).toISOString()
+      return occ(`e${i}`, start, start)
+    })
+    const parse = vi.spyOn(DateTime, 'fromISO')
+    try {
+      sortForCursor(list)
+      expect(parse).toHaveBeenCalledTimes(list.length)
+    } finally {
+      parse.mockRestore()
+    }
   })
 })
 

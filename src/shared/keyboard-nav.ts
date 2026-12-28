@@ -18,12 +18,12 @@ type CursorDirection = 1 | -1
  * to the block the eye would call "the next one".
  */
 export function sortForCursor(occurrences: ExpandedOccurrence[]): ExpandedOccurrence[] {
-  return [...occurrences].sort((a, b) => {
-    const byDay = occurrenceDateKey(a.allDay, a.startUtc).localeCompare(
-      occurrenceDateKey(b.allDay, b.startUtc)
-    )
-    return byDay !== 0 ? byDay : compareOccurrencesWithinDay(a, b)
-  })
+  // Each date read once, not twice in every comparison: reading one parses the
+  // start and converts it to local time, and a year holds thousands.
+  return occurrences
+    .map((occ) => ({ occ, day: occurrenceDateKey(occ.allDay, occ.startUtc) }))
+    .sort((a, b) => a.day.localeCompare(b.day) || compareOccurrencesWithinDay(a.occ, b.occ))
+    .map(({ occ }) => occ)
 }
 
 /**
