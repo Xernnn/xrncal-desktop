@@ -4,6 +4,8 @@ export interface RefreshHost {
   onVisibilityChange: (listener: () => void) => () => void
   /** A sync has changed what is stored (`sync.onChanged`). */
   onSyncChanged?: (listener: () => void) => () => void
+  /** Shown again: the settings may have been changed in the main window since. */
+  onShown?: () => void
   every: (tick: () => void, ms: number) => () => void
 }
 
@@ -30,6 +32,7 @@ export function keepUpcomingFresh(load: () => void, host: RefreshHost, ms = 60_0
     if (host.isHidden()) {
       stop()
     } else {
+      host.onShown?.()
       load()
       start()
     }

@@ -42,20 +42,7 @@ export const MiniApp: React.FC = () => {
   }
 
   useEffect(() => {
-    void loadData()
-    const stopRefreshing = keepUpcomingFresh(() => void loadData(), {
-      isHidden: () => document.visibilityState === 'hidden',
-      onVisibilityChange: (listener) => {
-        document.addEventListener('visibilitychange', listener)
-        return () => document.removeEventListener('visibilitychange', listener)
-      },
-      onSyncChanged: window.xrncal?.sync?.onChanged,
-      every: (tick, ms) => {
-        const interval = setInterval(tick, ms)
-        return () => clearInterval(interval)
-      }
-    })
-    const loadTheme = async () => {
+    const loadSettings = async () => {
       try {
         const settings = await window.xrncal?.settings?.getAll()
         const mode = ((settings?.theme as ThemeMode) || DEFAULT_APP_SETTINGS.theme) as ThemeMode
@@ -68,7 +55,21 @@ export const MiniApp: React.FC = () => {
         applyDocumentTheme(false)
       }
     }
-    loadTheme()
+    void loadSettings()
+    void loadData()
+    const stopRefreshing = keepUpcomingFresh(() => void loadData(), {
+      isHidden: () => document.visibilityState === 'hidden',
+      onVisibilityChange: (listener) => {
+        document.addEventListener('visibilitychange', listener)
+        return () => document.removeEventListener('visibilitychange', listener)
+      },
+      onSyncChanged: window.xrncal?.sync?.onChanged,
+      onShown: () => void loadSettings(),
+      every: (tick, ms) => {
+        const interval = setInterval(tick, ms)
+        return () => clearInterval(interval)
+      }
+    })
     return stopRefreshing
   }, [])
 
