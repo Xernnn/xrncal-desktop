@@ -38,6 +38,12 @@ describe('the links in the notes', () => {
     expect(linksIn(`https://example.com/${'a'.repeat(4000)}`)).toEqual([])
   })
 
+  it('come out as fast with a hundred thousand brackets after one', () => {
+    // Counted again for each bracket, this took a minute; now a few milliseconds.
+    expect(linksIn(`https://example.com/a${')'.repeat(100_000)}`)).toEqual(['https://example.com/a'])
+    expect(linksIn(`https://example.com/${'('.repeat(2)}a${')'.repeat(100_000)}.`)).toEqual(['https://example.com/((a))'])
+  })
+
   it('are shown with their whole host, however long the rest is', () => {
     const host = `https://${'login.'.repeat(12)}example.com`
     expect(shownLink(`${host}/${'a'.repeat(100)}`)).toBe(`${host}/${'a'.repeat(59)}…`)

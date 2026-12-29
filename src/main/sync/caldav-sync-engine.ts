@@ -114,6 +114,7 @@ export class CalDavSyncEngine {
         // here is on its way there (calendar_color_push) or stays here
         // (color_is_custom: the server would not take it). A read-only
         // calendar keeps the colour it was first seen with, or one picked here.
+        // Written only when something of it changed: this runs on every poll.
         const serverColor = !isReadOnly && desc.color ? desc.color : null
         this.db
           .prepare(
@@ -123,9 +124,15 @@ export class CalDavSyncEngine {
                    WHEN ? IS NOT NULL AND color_is_custom = 0
                      AND id NOT IN (SELECT calendar_id FROM calendar_color_push)
                    THEN ? ELSE color END
-             WHERE id = ?`
+             WHERE id = ?
+               AND (name IS NOT ? OR is_read_only IS NOT ?
+                 OR (? IS NOT NULL AND color IS NOT ? AND color_is_custom = 0
+                   AND id NOT IN (SELECT calendar_id FROM calendar_color_push)))`
           )
-          .run(name, isReadOnly ? 1 : 0, now, serverColor, serverColor, calId)
+          .run(
+            name, isReadOnly ? 1 : 0, now, serverColor, serverColor,
+            calId, name, isReadOnly ? 1 : 0, serverColor, serverColor
+          )
       }
 
       syncedCalendars.push({ id: calId, ctag: desc.ctag })
@@ -799,13 +806,15 @@ export class CalDavSyncEngine {
           // server never goes without it.
           const movedFrom =
             row.moved_from_calendar_id && row.moved_from_calendar_id !== calendarId ? row.moved_from_calendar_id : null
+          const providerEventId = movedFrom ? undefined : row.provider_event_id || undefined
+          const uid = providerEventId ? row.uid : this.eventsRepo.uidForNewResource(row.id, calendarId, row.uid)
           const pushRes = await adapter.pushEvent(
             calendar,
             {
               id: row.id,
-              providerEventId: movedFrom ? undefined : row.provider_event_id || undefined,
+              providerEventId,
               calendarId: row.calendar_id,
-              uid: row.uid,
+              uid,
               title: row.title,
               notes: row.notes ?? undefined,
               location: row.location ?? undefined,

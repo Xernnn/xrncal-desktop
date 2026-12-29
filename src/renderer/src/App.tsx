@@ -400,7 +400,9 @@ const CalendarApp: React.FC = () => {
   // up/down arrows, acted on by everything else.
   // ─────────────────────────────────────────────────────────────────────────
 
-  const orderedOccurrences = useMemo(() => sortForCursor(occurrences), [occurrences])
+  // The order the arrows walk, worked out on the first press after a read:
+  // sorting on every read cost each page turned, and most are never walked.
+  const cursorOrder = useRef<{ of: ExpandedOccurrence[]; ordered: ExpandedOccurrence[] } | null>(null)
 
   const selectedOccurrence = useMemo(
     () => occurrences.find((o) => o.id === selection?.occurrenceId) ?? null,
@@ -513,8 +515,11 @@ const CalendarApp: React.FC = () => {
         page(command.direction)
         break
       case 'cursor': {
+        if (cursorOrder.current?.of !== occurrences) {
+          cursorOrder.current = { of: occurrences, ordered: sortForCursor(occurrences) }
+        }
         const next = stepCursor(
-          orderedOccurrences,
+          cursorOrder.current.ordered,
           selection?.occurrenceId ?? null,
           command.direction,
           anchorDate.toFormat('yyyy-MM-dd')
@@ -598,7 +603,9 @@ const CalendarApp: React.FC = () => {
     drop: handleDropOnDate,
     dropAllDay: handleWeekAllDayDrop,
     resize: handleResizeCommit,
-    resizeEnd: markPointerBusyEnd
+    resizeEnd: markPointerBusyEnd,
+    addEvent: () => openEditorForDate(anchorDate),
+    nearEdge: extendList
   })
   const renderPage = (view: PagedView, anchor: DateTime, active: boolean): React.ReactNode => {
     const shared = {
@@ -816,9 +823,9 @@ const CalendarApp: React.FC = () => {
               occurrences={occurrences}
               showLunar={settings.showLunar}
               selectedOccurrenceId={selection?.occurrenceId}
-              onSelectOccurrence={handleSelectOccurrence}
-              onAddEvent={() => openEditorForDate(anchorDate)}
-              onNearEdge={extendList}
+              onSelectOccurrence={on.selectOccurrence}
+              onAddEvent={on.addEvent}
+              onNearEdge={on.nearEdge}
             />
           )}
           </div>

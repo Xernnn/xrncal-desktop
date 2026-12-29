@@ -9,7 +9,7 @@ import { join } from 'node:path'
  * local port, with a user for each test file (`alice` / `wonderland`, `bob` / `builder`,
  * `alex` / `correct-horse`, `dana` / `tea-and-toast`, `erin` / `pen-and-ink`,
  * `fran` / `salt-and-pepper`, `gil` / `thyme-and-honey`,
- * `hana` / `salt-and-lime`, `ivy` / `mint-and-honey`)
+ * `hana` / `salt-and-lime`, `ivy` / `mint-and-honey`, `jo` / `plum-and-ginger`)
  * and an empty store that is thrown away afterwards. The tests get its address from `inject('radicaleUrl')`.
  *
  * Radicale is a Python program: `pip install radicale`, or point
@@ -50,6 +50,9 @@ export const RADICALE_PASSWORD_8 = 'salt-and-lime'
 /** A ninth, for a ninth. */
 export const RADICALE_USER_9 = 'ivy'
 export const RADICALE_PASSWORD_9 = 'mint-and-honey'
+/** A tenth, for a tenth. */
+export const RADICALE_USER_10 = 'jo'
+export const RADICALE_PASSWORD_10 = 'plum-and-ginger'
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -93,7 +96,8 @@ export default async function setup({ provide }: { provide: (key: 'radicaleUrl',
       [RADICALE_USER_6, RADICALE_PASSWORD_6],
       [RADICALE_USER_7, RADICALE_PASSWORD_7],
       [RADICALE_USER_8, RADICALE_PASSWORD_8],
-      [RADICALE_USER_9, RADICALE_PASSWORD_9]
+      [RADICALE_USER_9, RADICALE_PASSWORD_9],
+      [RADICALE_USER_10, RADICALE_PASSWORD_10]
     ]
       .map(([user, password]) => `${user}:${password}\n`)
       .join('')

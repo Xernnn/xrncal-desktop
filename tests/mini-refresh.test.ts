@@ -56,6 +56,23 @@ describe('keepUpcomingFresh', () => {
     expect(page.timers.size).toBe(0)
   })
 
+  // Main hides this window and never closes it, so what it read of the settings
+  // when it loaded stayed: dark after the calendar was switched to light, and in
+  // the old language, until xrncal was started again.
+  it('looks at the settings again each time it is shown, not every minute', () => {
+    const onShown = vi.fn()
+    const page = fakeHost(true)
+    keepUpcomingFresh(vi.fn(), { ...page.host, onShown })
+    page.show()
+    expect(onShown).toHaveBeenCalledTimes(1)
+    for (const tick of page.timers) tick()
+    page.sync()
+    expect(onShown).toHaveBeenCalledTimes(1)
+    page.hide()
+    page.show()
+    expect(onShown).toHaveBeenCalledTimes(2)
+  })
+
   it('reads as soon as a sync changes something, while shown', () => {
     const load = vi.fn()
     const page = fakeHost(false)

@@ -384,6 +384,29 @@ describe('CalDAV sync', () => {
     expect(rows().map((r) => r.title).sort()).toEqual(['A', 'B'])
   })
 
+  it('writes nothing to the disk when the server has nothing new', async () => {
+    stubServer([{ name: 'one.ics', uid: 'one', title: 'One', etag: '"1"' }])
+    const now = new Date().toISOString()
+    db.prepare(
+      `INSERT INTO accounts (id, type, name, email, is_active, created_at, updated_at)
+       VALUES ('acc_caldav_test', 'caldav', 'Home server', 'alex', 1, ?, ?)`
+    ).run(now, now)
+    vi.spyOn(SecureStore.prototype, 'getToken').mockReturnValue(CREDS as never)
+    const written = () => db.prepare('SELECT total_changes() AS n').get<{ n: number }>()!.n
+    await engine.syncAll()
+    await engine.syncAll() // the outcome goes from one event pulled to none
+    const before = written()
+    expect((await engine.syncAll()).errorCount).toBe(0)
+    expect(written()).toBe(before)
+
+    // A calendar renamed on the server, and a sync an hour on, are written down.
+    db.prepare("UPDATE calendars SET name = 'Old name' WHERE id = ?").run(CAL)
+    db.prepare("UPDATE sync_state SET last_synced_at = '2026-01-01T00:00:00.000Z'").run()
+    await engine.syncAll()
+    expect(db.prepare('SELECT name FROM calendars WHERE id = ?').get(CAL)).toEqual({ name: 'Personal' })
+    expect(db.prepare('SELECT last_synced_at AS at FROM sync_state').get<{ at: string }>()!.at >= now).toBe(true)
+  })
+
   /**
    * A REPORT answered 2xx with something that is not a multistatus (a captive
    * portal's page, a proxy's, an empty body on a server fault) listed no

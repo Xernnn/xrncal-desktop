@@ -19,6 +19,8 @@ const TICK_MS = 30_000
  *  than a tick, so one late timer never swallows it. */
 const GRACE_MS = 2 * 60_000
 const DAY_MS = 24 * 60 * 60_000
+/** How long one reading of the calendars serves the ticks, while nothing in the database changes. */
+const KEPT_MS = 10 * 60_000
 /** How long a reminder due now waits to hear whether the phone has dismissed it. */
 const ASK_MS = 3000
 /** How often that is asked again while a card shows. */
@@ -26,13 +28,17 @@ const ASK_AGAIN_MS = 60_000
 /** Notifications kept alive at most: past that the oldest go, clickable or not. */
 const MAX_KEPT_NOTIFICATIONS = 50
 
-/** What there is to remind of, read once a tick. */
-interface Look {
+/** The calendars' part of a look. */
+interface Reading {
   calendars: ReturnType<CalendarsRepo['listCalendars']>
   occurrences: ExpandedOccurrence[]
   /** Those, by id. */
   current: Map<string, ExpandedOccurrence>
   sources: ReturnType<EventsRepo['getReminderSources']>
+}
+
+/** What there is to remind of, as a tick sees it. */
+interface Look extends Reading {
   /** The account whose events the phone rings too, and when each date of them was dismissed there or here. */
   sharedAccount?: string
   dismissedAt: Map<string, number>
@@ -94,9 +100,11 @@ export class ReminderScheduler {
   private asking = false
   private askedAt = 0
   private stopHearing: (() => void) | null = null
+  /** The last reading, when it was made, and the database's count of changes then. */
+  private kept: { reading: Reading; atMs: number; changes: number } | null = null
 
   constructor(
-    db: ISqliteDatabase,
+    private db: ISqliteDatabase,
     private showMainWindow: () => void,
     private dismissals: SharedDismissals = sharedDismissals(db)
   ) {
@@ -209,6 +217,26 @@ export class ReminderScheduler {
   }
 
   private look(nowMs: number): Look {
+    return { ...this.reading(nowMs), sharedAccount: this.dismissals.accountId(), dismissedAt: this.dismissals.times() }
+  }
+
+  /**
+   * The calendars, and what is in reach of a reminder. Read again when the
+   * database has changed or KEPT_MS have gone by, and not on every tick: with
+   * 8,000 events a reading is 25 to 45 ms of work, and a tick made two, day
+   * and night in the tray.
+   */
+  private reading(nowMs: number): Reading {
+    const changes = this.db.prepare('SELECT total_changes() AS n').get<{ n: number }>()!.n
+    const kept = this.kept
+    // Not one from later than now either: the clock can be set back.
+    if (kept && kept.changes === changes && nowMs >= kept.atMs && nowMs - kept.atMs < KEPT_MS) return kept.reading
+    const reading = this.read(nowMs)
+    this.kept = { reading, atMs: nowMs, changes }
+    return reading
+  }
+
+  private read(nowMs: number): Reading {
     // Every calendar rings, shown or hidden, as in One Calendar: hiding one
     // (by hand, or with a calendar set's Alt+1) changes what is drawn, not
     // what reminds you.
@@ -217,22 +245,20 @@ export class ReminderScheduler {
     // A day either side: an all-day event's anchor is local midnight, which
     // can sit up to fourteen hours away from the UTC midnight it is stored at.
     // The range query returns what overlaps it, so anything still under way is
-    // in it too.
+    // in it too. And what comes into reach while this reading is kept.
     const occurrences =
       calendarIds.length === 0
         ? []
         : this.eventsRepo.queryEventsByRange(
             calendarIds,
             new Date(nowMs - DAY_MS).toISOString(),
-            new Date(nowMs + this.maxLeadMinutes() * 60_000 + DAY_MS).toISOString()
+            new Date(nowMs + this.maxLeadMinutes() * 60_000 + DAY_MS + KEPT_MS).toISOString()
           )
     return {
       calendars,
       occurrences,
       current: new Map(occurrences.map((o) => [o.id, o])),
-      sources: this.eventsRepo.getReminderSources(occurrences.map((o) => o.eventId)),
-      sharedAccount: this.dismissals.accountId(),
-      dismissedAt: this.dismissals.times()
+      sources: this.eventsRepo.getReminderSources(occurrences.map((o) => o.eventId))
     }
   }
 
