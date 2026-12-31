@@ -193,6 +193,12 @@ export class SyncWorker {
     return this.running ?? this.startRound(false)
   }
 
+  /** Sync, and say whether that account's server was reached: for a reminder that waits to hear from it. */
+  async catchUp(accountId: string): Promise<boolean> {
+    await this.triggerSync()
+    return this.accountErrors[accountId] === undefined
+  }
+
   /**
    * Sync because something was saved here: an event, a calendar's colour, an
    * account just connected. A round running now may have sent that calendar

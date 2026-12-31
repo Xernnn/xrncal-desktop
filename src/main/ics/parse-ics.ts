@@ -45,9 +45,15 @@ interface IcalTimeParts {
 /** The last year a time is read by its file's VTIMEZONE; later ones go by the zone's name. */
 const LAST_YEAR_BY_BLOCK = 2100
 
-/** A VTIMEZONE with no STANDARD or DAYLIGHT in it: a name, and nothing about its offsets. */
+/**
+ * A VTIMEZONE with no STANDARD or DAYLIGHT in it that ical.js can use: a name,
+ * and nothing about its offsets. It passes over one without a start or either
+ * offset, all of which RFC 5545 asks for.
+ */
 export function hasNoRules(vtimezone: ICAL.Component): boolean {
-  return !vtimezone.getFirstSubcomponent('standard') && !vtimezone.getFirstSubcomponent('daylight')
+  return !vtimezone
+    .getAllSubcomponents()
+    .some((rule) => /^(standard|daylight)$/.test(rule.name) && ['dtstart', 'tzoffsetfrom', 'tzoffsetto'].every((name) => rule.hasProperty(name)))
 }
 
 /**

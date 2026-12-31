@@ -275,6 +275,8 @@ export class GoogleOAuthManager {
     }
 
     const data = await res.json()
+    // Disconnected while the answer was on its way: the sign-in stays gone.
+    if (!this.secureStore.getToken(accountId)) throw new Error(`No credentials found for account ${accountId}`)
     const updatedTokens: GoogleTokens = {
       ...tokens,
       accessToken: data.access_token,

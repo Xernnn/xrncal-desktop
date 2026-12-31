@@ -85,6 +85,14 @@ describe('a zone sent by name alone', () => {
     expect(named.exceptions[0].originalStartUtc).toBe(left.exceptions[0].originalStartUtc)
   })
 
+  it.each([[[]], [['DTSTART:19700101T000000']], [['TZOFFSETFROM:+0800', 'TZOFFSETTO:+0800']]])(
+    'is read by the name too when its one rule lacks its start or an offset (%j)',
+    (rule) => {
+      const block = ['BEGIN:VTIMEZONE', 'TZID:Asia/Shanghai', 'BEGIN:STANDARD', ...rule, 'END:STANDARD', 'END:VTIMEZONE']
+      expect(parseIcsContent(dinner(block), CALENDAR.id).events[0].dtStartUtc).toBe('2026-12-10T10:00:00.000Z')
+    }
+  )
+
   it('still yields to rules the block does give', () => {
     // Shanghai has kept +08:00 since 1991; a block that says +09:00 is the file's word.
     const ruled = ['BEGIN:VTIMEZONE', 'TZID:Asia/Shanghai', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0900', 'TZOFFSETTO:+0900', 'END:STANDARD', 'END:VTIMEZONE']

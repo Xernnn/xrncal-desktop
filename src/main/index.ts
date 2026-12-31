@@ -15,6 +15,8 @@ import { registerReminderIpcHandlers } from './ipc/reminders-ipc'
 import { getSyncWorker } from './ipc/auth-sync-ipc'
 import { denyUnusedPermissions, devServerUrl, guardIpcSenders, lockDownContents } from './web-contents-guard'
 import { refreshHolidayCalendars } from './holidays/holiday-subscription'
+import { removeOldCopiesLater } from './unpacked-copies'
+import { showWhenReady } from './show-when-ready'
 import { startAutoUpdates } from './updater'
 import { defaultsForSystem } from '@shared/locale-defaults'
 import { IPC_CHANNELS } from '@shared/ipc-contract'
@@ -102,9 +104,7 @@ if (!gotTheLock) {
       }
     })
 
-    mainWindow.on('ready-to-show', () => {
-      mainWindow?.show()
-    })
+    showWhenReady(mainWindow)
 
     // Closing the window destroys it (its memory goes with it), but the app
     // carries on in the tray so reminders and sync keep running - the usual
@@ -169,7 +169,7 @@ if (!gotTheLock) {
   function showMainWindow(): void {
     if (!mainWindow || mainWindow.isDestroyed()) {
       createWindow()
-      return // shown on ready-to-show
+      return // shown by showWhenReady
     }
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.show()
@@ -257,6 +257,7 @@ if (!gotTheLock) {
     // Once the window has had its start.
     setTimeout(() => void startAutoUpdates(), 5000)
     startAutoBackups(app.getPath('userData'))
+    removeOldCopiesLater()
   })
 
   /** Into the log: a window's page that died, a helper process that crashed,

@@ -33,10 +33,10 @@ import { nearestOccurrence } from '@shared/nearest-occurrence'
 import { CALENDAR_MAX_OCCURRENCES, calendarExpansionBudget, type ExpansionBudget } from '@shared/bounded-rrule'
 import {
   namedDays,
-  occurrenceShift,
   ownColorOfSeries,
   ownOfSeries,
   ruleForMovedStart,
+  seriesDatesMove,
   seriesEndMs,
   seriesZone,
   untilForMovedStart,
@@ -253,18 +253,21 @@ function ruleFollowingStart<T extends string | null | undefined>(
 }
 
 /**
- * Where a date of a series lands once the series' dates moved `shiftMs` on
- * the clock (occurrenceShift), out of `fromZone` into the zone `series` now
+ * Where a date of a series lands once the series' dates moved on the clock as
+ * `place` says (seriesDatesMove), out of `fromZone` into the zone `series` now
  * repeats in - or null when that is no date of `series`, which can happen where
  * its days did not follow the move. Only the series' own rule is consulted.
  */
-function occurrenceMover(series: CalendarEvent, fromZone: string, shiftMs: number): (isoUtc: string) => string | null {
+function occurrenceMover(
+  series: CalendarEvent,
+  fromZone: string,
+  place: ((date: DateTime) => DateTime) | null
+): (isoUtc: string) => string | null {
   const zone = seriesZone(series.allDay, series.tzid)
   const plain = { ...series, exdate: undefined, isDeleted: false }
   return (isoUtc) => {
-    const moved = DateTime.fromMillis(wallTime(isoUtc, fromZone).toMillis() + shiftMs, { zone: 'utc' })
-      .setZone(zone, { keepLocalTime: true })
-      .toUTC()
+    const was = wallTime(isoUtc, fromZone)
+    const moved = (place && was.isValid ? place(was) : was).setZone(zone, { keepLocalTime: true }).toUTC()
     if (!moved.isValid) return null
     const at = moved.toMillis()
     const around = expandOccurrences(plain, [], new Date(at - 1000).toISOString(), new Date(at + 1000).toISOString())
@@ -687,15 +690,15 @@ export class EventsRepo {
     // The series' end moves with its dates, unless this save picked one.
     const rrule =
       followed && existing.rrule && untilOf(followed) && untilOf(followed) === untilOf(existing.rrule)
-        ? untilForMovedStart(followed, from, to, fromZone, toZone)
+        ? untilForMovedStart(followed, from, to, fromZone, toZone, existing.rrule)
         : followed
     // A series' deleted and changed dates are keyed by the dates it gave them,
-    // so they move with its dates (see occurrenceShift). Left where they were,
+    // so they move with its dates (see seriesDatesMove). Left where they were,
     // nothing matched them any more: a deleted date came back at the new time.
-    const shiftMs = existing.rrule && rrule ? occurrenceShift(existing.rrule, rrule, from, to) : 0
+    const place = existing.rrule && rrule ? seriesDatesMove(existing.rrule, rrule, from, to) : null
     const move =
-      existing.rrule && rrule && (shiftMs !== 0 || fromZone !== toZone)
-        ? occurrenceMover({ ...existing, dtStartUtc, dtEndUtc, tzid, allDay: allDay === 1, rrule }, fromZone, shiftMs)
+      existing.rrule && rrule && (place || fromZone !== toZone)
+        ? occurrenceMover({ ...existing, dtStartUtc, dtEndUtc, tzid, allDay: allDay === 1, rrule }, fromZone, place)
         : undefined
     const exdate =
       input.exdate !== undefined
@@ -2235,7 +2238,7 @@ export class EventsRepo {
         // On the new series' dates: moved as the occurrence was, if it was.
         const move =
           master.event.rrule && rrule
-            ? occurrenceMover(tail, fromZone, occurrenceShift(master.event.rrule, rrule, from, to))
+            ? occurrenceMover(tail, fromZone, seriesDatesMove(master.event.rrule, rrule, from, to))
             : () => null
         this.moveExceptions(tail.id, laterExceptions, move, {
           from: Date.parse(master.event.dtEndUtc) - Date.parse(master.event.dtStartUtc),

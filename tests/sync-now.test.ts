@@ -160,4 +160,14 @@ describe('Sync now', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(result.success).toBe(true)
   })
+
+  // What a reminder that came due while the computer slept waits for.
+  it('says of a catch-up whether that account was reached, whatever else went wrong', async () => {
+    caldav.mockResolvedValueOnce(round(0, { other: 'HTTP 503' }))
+    await expect(worker().catchUp('home')).resolves.toBe(true)
+    caldav.mockResolvedValueOnce(round(0, { home: 'fetch failed' }))
+    await expect(worker().catchUp('home')).resolves.toBe(false)
+    caldav.mockResolvedValueOnce(round(2))
+    await expect(worker().catchUp('home')).resolves.toBe(true)
+  })
 })
