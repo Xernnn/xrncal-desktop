@@ -25,6 +25,10 @@ const KEPT_MS = 10 * 60_000
 const ASK_MS = 3000
 /** How often that is asked again while a card shows. */
 const ASK_AGAIN_MS = 60_000
+/** How many rounds a reminder long due waits for a server out of reach, before it rings all the same. */
+const ROUNDS_HELD = 3
+/** One whose event starts within this waits for nothing. */
+const SOON_MS = 2 * 60_000
 /** Notifications kept alive at most: past that the oldest go, clickable or not. */
 const MAX_KEPT_NOTIFICATIONS = 50
 
@@ -71,6 +75,11 @@ interface Look extends Reading {
  * with here too, as the other way round (SharedDismissals): before such a
  * reminder rings, and every minute while its card shows, the server is asked.
  * It is waited for briefly at most, so a slow one makes no reminder late.
+ *
+ * One that came due while the computer slept or was off is late already, and
+ * the phone has rung for it. It waits for a sync (`catchUp`), for up to
+ * ROUNDS_HELD rounds while the network is still coming up: it may have been
+ * dismissed there, or its event moved or deleted.
  */
 export class ReminderScheduler {
   private eventsRepo: EventsRepo
@@ -100,13 +109,19 @@ export class ReminderScheduler {
   private asking = false
   private askedAt = 0
   private stopHearing: (() => void) | null = null
+  /** Rounds in a row that found a reminder long due and did not reach the server. */
+  private unheard = 0
+  /** Whether those wait for now (isLate). */
+  private holding = false
   /** The last reading, when it was made, and the database's count of changes then. */
   private kept: { reading: Reading; atMs: number; changes: number } | null = null
 
   constructor(
     private db: ISqliteDatabase,
     private showMainWindow: () => void,
-    private dismissals: SharedDismissals = sharedDismissals(db)
+    private dismissals: SharedDismissals = sharedDismissals(db),
+    /** Bring the events and dismissals of that account up to date; whether its server was reached. */
+    private catchUp: (accountId: string) => Promise<boolean> = () => dismissals.refresh().then(() => true)
   ) {
     this.eventsRepo = new EventsRepo(db)
     this.calendarsRepo = new CalendarsRepo(db)
@@ -180,10 +195,20 @@ export class ReminderScheduler {
     if (this.asking) return
     this.asking = true
     try {
-      const look = this.look(Date.now())
-      if (this.ringsShared(look, Date.now())) {
-        this.askedAt = Date.now()
-        await this.dismissals.refreshWithin(ASK_MS)
+      const nowMs = Date.now()
+      const look = this.look(nowMs)
+      const shared = [...this.sharedRings(look, nowMs)]
+      const late = shared.some(({ occ, dueMs }) => this.isLate(look, occ, dueMs, nowMs))
+      this.holding = late && this.unheard < ROUNDS_HELD
+      if (shared.length > 0) this.askedAt = nowMs
+      if (late) {
+        // Held until it is heard, should that take longer than this waits.
+        const heard = await within(ASK_MS, this.catchUp(look.sharedAccount!).catch(() => false))
+        this.unheard = heard ? 0 : this.unheard + 1
+        if (heard) this.holding = false
+      } else {
+        this.unheard = 0
+        if (shared.length > 0) await this.dismissals.refreshWithin(ASK_MS)
       }
     } catch {
       // As in safeTick.
@@ -291,16 +316,24 @@ export class ReminderScheduler {
     }
   }
 
-  /** Whether a tick now would ring something the phone may have dismissed. */
-  private ringsShared(look: Look, nowMs: number): boolean {
+  /** What a tick now would ring that the phone may have dismissed, and when each came due. */
+  private *sharedRings(look: Look, nowMs: number): Generator<{ occ: ExpandedOccurrence; dueMs: number }> {
     for (const [key, untilMs] of this.snoozed) {
       const occ = look.current.get(key)
-      if (untilMs <= nowMs && occ && endMs(occ) > nowMs && this.isShared(look, occ)) return true
+      if (untilMs <= nowMs && occ && endMs(occ) > nowMs && this.isShared(look, occ)) yield { occ, dueMs: untilMs }
     }
     for (const { occ, ring, isNew } of this.dueNow(look, nowMs)) {
-      if (isNew && !this.snoozed.has(occ.id) && this.isShared(look, occ) && !this.settled(look, occ, ring.fireAtMs)) return true
+      if (isNew && !this.snoozed.has(occ.id) && this.isShared(look, occ) && !this.settled(look, occ, ring.fireAtMs)) {
+        yield { occ, dueMs: ring.fireAtMs }
+      }
     }
-    return false
+  }
+
+  /** Whether a reminder due at `dueMs` came due while the computer slept or was off, the phone
+   *  rang for it, and there is time to ask what became of it. */
+  private isLate(look: Look, occ: ExpandedOccurrence, dueMs: number, nowMs: number): boolean {
+    const untilStart = reminderAnchorMs(occ.startUtc, occ.allDay) - nowMs
+    return nowMs - dueMs > GRACE_MS && (untilStart <= 0 || untilStart > SOON_MS) && this.isShared(look, occ)
   }
 
   tick(nowMs = Date.now()): void {
@@ -341,6 +374,7 @@ export class ReminderScheduler {
       const sinceMs = this.due.get(key) ?? 0
       const dismissed = occ !== undefined && this.settled(look, occ, sinceMs)
       if (untilMs > nowMs && !dismissed) continue
+      if (this.holding && occ && !dismissed && this.isLate(look, occ, untilMs, nowMs)) continue
       this.snoozed.delete(key)
       this.forget(key)
       // Over by the time the snooze is up: nothing left to remind of.
@@ -353,6 +387,10 @@ export class ReminderScheduler {
     const newlyFired: { key: string; anchorMs: number }[] = []
 
     for (const { occ, anchorMs, ring, handled, isNew } of this.dueNow(look, nowMs)) {
+      if (
+        this.holding && isNew && !this.snoozed.has(occ.id) &&
+        !this.settled(look, occ, ring.fireAtMs) && this.isLate(look, occ, ring.fireAtMs, nowMs)
+      ) continue
       for (const d of handled) {
         const key = `${occ.id}|${d.minutesBefore}`
         if (this.fired.has(key)) continue
@@ -498,6 +536,14 @@ export class ReminderScheduler {
 function endMs(occ: ExpandedOccurrence): number {
   if (!occ.allDay) return DateTime.fromISO(occ.endUtc, { zone: 'utc' }).toMillis()
   return DateTime.fromISO(occ.endUtc.slice(0, 10), { zone: 'local' }).endOf('day').toMillis()
+}
+
+/** What `answer` says, or false once `ms` have gone by; it goes on by itself after that. */
+async function within(ms: number, answer: Promise<boolean>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const heard = await Promise.race([answer, new Promise<boolean>((resolve) => (timer = setTimeout(resolve, ms, false)))])
+  clearTimeout(timer)
+  return heard
 }
 
 /** `&`, `<` and `>` as entities, which every notification server shows as text. */

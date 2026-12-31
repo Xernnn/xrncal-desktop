@@ -3,6 +3,7 @@ import { IPC_CHANNELS } from '@shared/ipc-contract'
 import type { SnoozeLength } from '@shared/snooze'
 import { getDatabase } from '../db/database'
 import { ReminderScheduler } from '../notifications/reminder-scheduler'
+import { getSyncWorker } from './auth-sync-ipc'
 
 let scheduler: ReminderScheduler | null = null
 
@@ -13,7 +14,12 @@ let scheduler: ReminderScheduler | null = null
  */
 export function registerReminderIpcHandlers(showMainWindow: () => void): ReminderScheduler {
   if (!scheduler) {
-    scheduler = new ReminderScheduler(getDatabase(), showMainWindow)
+    scheduler = new ReminderScheduler(
+      getDatabase(),
+      showMainWindow,
+      undefined,
+      async (accountId) => (await getSyncWorker()?.catchUp(accountId)) ?? false
+    )
     scheduler.start()
   }
   const active = scheduler

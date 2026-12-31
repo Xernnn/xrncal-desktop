@@ -309,6 +309,108 @@ describe('reminders dismissed on the other device', () => {
     expect(server.text).toBe('2\nwhatever')
   })
 
+  describe('while this computer slept', () => {
+    /** Asleep until `minutes` after nine, for an event at two with a reminder at half past nine. */
+    const sleep = (minutes: number) => vi.setSystemTime(START + minutes * MIN)
+    const trip = (more: { calendarId?: string } = {}) => event('Trip', [270], { startMs: START + 300 * MIN, ...more })
+    const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000)
+    /** A sync, as far as these go: it may bring in more than the dismissals. */
+    let onSync: () => void
+    const sync = async () => {
+      if (server.down) return false
+      onSync()
+      await sharedDismissals(db).refresh()
+      return true
+    }
+
+    beforeEach(() => {
+      onSync = () => {}
+      scheduler = new ReminderScheduler(db, () => {}, undefined, sync)
+      scheduler.start()
+    })
+
+    it('are asked for once the network is back, before anything rings', async () => {
+      trip()
+      phone('Trip', -31, START + 300 * MIN)
+      server.down = true
+      sleep(120)
+      await seconds(45)
+      expect(shown).toHaveLength(0)
+      server.down = false
+      await seconds(300)
+      expect(shown).toHaveLength(0)
+      expect(cards()).toEqual([])
+    })
+
+    it('leave a reminder that was not among them to ring as soon as the server has answered', async () => {
+      trip()
+      server.down = true
+      sleep(120)
+      await seconds(45)
+      expect(shown).toHaveLength(0)
+      server.down = false
+      await seconds(31)
+      expect(cards()).toEqual(['Trip'])
+    })
+
+    it('are not waited for longer than two minutes with no network', async () => {
+      trip()
+      server.down = true
+      sleep(120)
+      await seconds(120)
+      expect(shown).toHaveLength(1)
+      await seconds(300)
+      expect(shown).toHaveLength(1)
+      // The next sleep waits anew.
+      event('Call', [60], { startMs: START + 400 * MIN })
+      sleep(350)
+      await seconds(45)
+      expect(shown).toHaveLength(1)
+    })
+
+    it('hold back nothing that is due now, about to start, or only on this computer', async () => {
+      trip()
+      event('Now', [10], { startMs: START + 130.5 * MIN })
+      event('Soon', [60], { startMs: START + 121.5 * MIN })
+      event('Private', [270], { startMs: START + 300 * MIN, calendarId: 'calendar-local-default' })
+      server.down = true
+      sleep(120)
+      await seconds(35)
+      expect(cards().sort()).toEqual(['Now', 'Private', 'Soon'])
+    })
+
+    it('are heard with what else happened to the event: one deleted or moved on the phone stays silent', async () => {
+      const gone = trip()
+      const moved = event('Moved', [270], { startMs: START + 300 * MIN })
+      onSync = () => {
+        events.deleteEvent(gone.id)
+        events.updateEvent(moved.id, {
+          dtStartUtc: new Date(START + 900 * MIN).toISOString(),
+          dtEndUtc: new Date(START + 960 * MIN).toISOString()
+        })
+        onSync = () => {}
+      }
+      sleep(120)
+      await seconds(300)
+      expect(shown).toHaveLength(0)
+    })
+
+    it('hold a snooze that ran out meanwhile too', async () => {
+      trip()
+      await until(-31)
+      scheduler.snooze(scheduler.listActive()[0].key, 15)
+      phone('Trip', -40, START + 300 * MIN)
+      server.down = true
+      sleep(120)
+      await seconds(45)
+      expect(shown).toHaveLength(1)
+      server.down = false
+      await seconds(60)
+      expect(shown).toHaveLength(1)
+      expect(cards()).toEqual([])
+    })
+  })
+
   /** A second computer with the same account. */
   function createOther() {
     const other = createSqliteDriver(':memory:')
