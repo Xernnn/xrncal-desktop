@@ -58,6 +58,7 @@ xrncal/
 │   │   ├── first-run.ts         # Welcome / existing-profile settling; the one-time "still running" notice
 │   │   ├── launch-at-login.ts   # Start at sign-in: Windows login item, Linux autostart entry
 │   │   ├── unpacked-copies.ts   # Remove the unpacked copies of earlier AppImage builds
+│   │   ├── show-when-ready.ts   # Show a new window at its first frame, or a second after its page is in
 │   │   ├── setting-effects.ts   # Settings the main process acts on (theme source, launch at login)
 │   │   ├── window-background.ts # A new window's canvas colour, in the theme about to be drawn
 │   │   ├── opened-ics-files.ts  # .ics files the OS opened xrncal with, held for the renderer
