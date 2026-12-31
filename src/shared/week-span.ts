@@ -1,5 +1,5 @@
 import type { DateTime } from 'luxon'
-import { startOfWeek } from './week-start'
+import { isoWeekOfRow, startOfWeek } from './week-start'
 
 /**
  * Which days Week view draws, picked in the view menu and kept as the
@@ -43,6 +43,11 @@ export function weekSpanDays(anchor: DateTime, firstDayOfWeek: number, span: Wee
     first = anchor.startOf('day')
   }
   return Array.from({ length: weekSpanLength(span) }, (_, i) => first.plus({ days: i }))
+}
+
+/** The week number over `days`: of the week they are, or for three or four days from any date, of the first. */
+export function weekNumberOf(days: DateTime[], span: WeekSpan): number {
+  return span === 'week' || span === 'workweek' ? isoWeekOfRow(days[0]) : days[0].weekNumber
 }
 
 /** The anchor one page on (1) or back (-1): a week, or as many days as are shown. */

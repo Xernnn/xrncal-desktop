@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon'
 import { startOfWeek } from './week-start'
-import { stepWeekSpan, weekSpanDays, type WeekSpan } from './week-span'
+import { stepWeekSpan, weekNumberOf, weekSpanDays, type WeekSpan } from './week-span'
 
 export type CalendarViewType = 'day' | 'week' | 'month' | 'year' | 'list'
 
@@ -55,7 +55,7 @@ export function getVisibleRange(
         : `${start.setLocale(locale).toFormat('MMM d')} – ${end.setLocale(locale).toFormat('MMM d, yyyy')}`
       // Three or four days from any date are not a week, so they carry no number.
       const numbered = weekSpan === 'week' || weekSpan === 'workweek'
-      label = numbered ? (isVi ? `Tuần ${anchorDate.weekNumber} (${span})` : `Week ${anchorDate.weekNumber} (${span})`) : span
+      label = numbered ? `${isVi ? 'Tuần' : 'Week'} ${weekNumberOf(days, weekSpan)} (${span})` : span
       break
     }
     case 'day': {

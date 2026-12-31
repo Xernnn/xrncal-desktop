@@ -6,7 +6,9 @@ import '../src/renderer/src/i18n'
 import { asWeekSpan, stepWeekSpan, weekSpanDays, type WeekSpan } from '../src/shared/week-span'
 import { getVisibleRange, stepAnchor, weekTitle } from '../src/shared/visible-range'
 import WeekView from '../src/renderer/src/views/WeekView'
+import { DisplayPreferencesProvider, displayPreferencesOf } from '../src/renderer/src/context/DisplayPreferencesContext'
 import ViewSwitcher from '../src/renderer/src/components/shell/ViewSwitcher'
+import { DEFAULT_APP_SETTINGS } from '../src/shared/settings-contract'
 import type { ExpandedOccurrence } from '../src/shared/event-model'
 
 // Wednesday 9 December 2026.
@@ -127,6 +129,33 @@ describe('Week view with fewer days', () => {
     const week = render('week')
     expect(dayColumns(week)).toHaveLength(7)
     expect(week).toContain('Brunch')
+  })
+})
+
+// Week 1 of 2027 is Monday 4 to Sunday 10 January. A week that starts on a
+// Sunday or a Saturday was numbered by that day, the last of the week before.
+describe('the week number over New Year', () => {
+  const NEW_YEAR = DateTime.fromISO('2027-01-06')
+  const drawn = (weekSpan: WeekSpan, firstDayOfWeek: number, anchorDate: DateTime = NEW_YEAR): string | undefined => {
+    const value = { ...displayPreferencesOf(DEFAULT_APP_SETTINGS), firstDayOfWeek }
+    const view = React.createElement(WeekView, { anchorDate, weekSpan, showLunar: false, showWeekNumbers: true, occurrences: [] })
+    return /title="ISO Week (\d+)/.exec(renderToString(React.createElement(DisplayPreferencesProvider, { value }, view)))?.[1]
+  }
+
+  it('is the same whatever day the week starts on', () => {
+    for (const firstDay of [1, 0, 6]) {
+      expect(drawn('week', firstDay), `from ${firstDay}`).toBe('1')
+      expect(drawn('workweek', firstDay), `work week from ${firstDay}`).toBe('1')
+      const start = weekSpanDays(NEW_YEAR, firstDay, 'week')[0]
+      expect(drawn('week', firstDay, start), `opened on ${firstDay}`).toBe('1')
+      expect(getVisibleRange(start, 'week', 'en', firstDay).label).toMatch(/^Week 1 /)
+    }
+    // The week of the 31st is still the old year's 53rd.
+    expect(drawn('week', 0, DateTime.fromISO('2026-12-31'))).toBe('53')
+  })
+
+  it('is that of the first day when a few days are drawn', () => {
+    expect(drawn('days3', 1, DateTime.fromISO('2027-01-03'))).toBe('53')
   })
 })
 

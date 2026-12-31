@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import HourGutter from '../components/HourGutter'
 import { DateTime } from 'luxon'
 import type { ExpandedOccurrence } from '@shared/event-model'
-import { weekSpanDays, weekSpanLength, type WeekSpan } from '@shared/week-span'
+import { weekNumberOf, weekSpanDays, weekSpanLength, type WeekSpan } from '@shared/week-span'
 import { segmentTimedOccurrence, type TimedSegment } from '@shared/timed-event-segments'
 import { clockMinutesOfDay } from '@shared/clock-minutes'
 import LunarLabel from '../components/LunarLabel'
@@ -238,7 +238,7 @@ const WeekPage: React.FC<WeekViewProps> = ({
                   className="cursor-pointer rounded-md p-1 transition-colors hover:bg-hover"
                 >
                   <WeekNumber
-                    weekNumber={weekDays[0]?.weekNumber ?? anchorDate.weekNumber}
+                    weekNumber={weekNumberOf(weekDays, weekSpan)}
                     month={weekDays[0]?.month ?? anchorDate.month}
                     year={weekDays[0]?.year ?? anchorDate.year}
                   />
