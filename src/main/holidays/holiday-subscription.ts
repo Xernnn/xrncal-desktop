@@ -32,8 +32,13 @@ export function subscribeHolidayCalendar(
       holidayType: type
     })
 
+  // Written again, it keeps the years it had: each New Year took the oldest
+  // one's holidays, Tết and all, out of the calendar.
+  const first = db
+    .prepare('SELECT MIN(dtstart_utc) AS first FROM events WHERE calendar_id = ? AND is_deleted = 0')
+    .get<{ first: string | null }>(holidayCal.id)?.first
   const years: number[] = []
-  for (let y = currentYear - 1; y <= currentYear + YEARS_AHEAD; y++) years.push(y)
+  for (let y = Math.min(currentYear - 1, first ? Number(first.slice(0, 4)) : currentYear); y <= currentYear + YEARS_AHEAD; y++) years.push(y)
   const eventsToCreate = generateHolidayEvents(holidayCal.id, type, years)
 
   db.transaction(() => {

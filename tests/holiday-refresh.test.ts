@@ -39,7 +39,17 @@ describe('refreshHolidayCalendars', () => {
     subscribeHolidayCalendar(db, 'international', 2026)
 
     expect(refreshHolidayCalendars(db, 2029).sort()).toEqual(['international', 'vietnam'])
-    expect(yearsIn(calendarId)).toEqual([2028, 2029, 2030, 2031])
+    expect(yearsIn(calendarId)).toEqual([2025, 2026, 2027, 2028, 2029, 2030, 2031])
+  })
+
+  it('keeps the years it had when a new one begins, each day of them once', () => {
+    const { calendarId } = subscribeHolidayCalendar(db, 'vietnam', 2026)
+    const held = () =>
+      db.prepare("SELECT title, dtstart_utc FROM events WHERE calendar_id = ? AND dtstart_utc < '2029' ORDER BY dtstart_utc, title").all(calendarId)
+    const before = held()
+    expect(refreshHolidayCalendars(db, 2027)).toEqual(['vietnam'])
+    expect(yearsIn(calendarId)).toEqual([2025, 2026, 2027, 2028, 2029])
+    expect(held()).toEqual(before)
   })
 
   it('does nothing without a subscription', () => {
