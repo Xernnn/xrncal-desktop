@@ -15,6 +15,7 @@ import { registerReminderIpcHandlers } from './ipc/reminders-ipc'
 import { getSyncWorker } from './ipc/auth-sync-ipc'
 import { denyUnusedPermissions, devServerUrl, guardIpcSenders, lockDownContents } from './web-contents-guard'
 import { refreshHolidayCalendars } from './holidays/holiday-subscription'
+import { removeOldCopiesLater } from './unpacked-copies'
 import { startAutoUpdates } from './updater'
 import { defaultsForSystem } from '@shared/locale-defaults'
 import { IPC_CHANNELS } from '@shared/ipc-contract'
@@ -257,6 +258,7 @@ if (!gotTheLock) {
     // Once the window has had its start.
     setTimeout(() => void startAutoUpdates(), 5000)
     startAutoBackups(app.getPath('userData'))
+    removeOldCopiesLater()
   })
 
   /** Into the log: a window's page that died, a helper process that crashed,

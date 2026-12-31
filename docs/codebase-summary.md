@@ -57,6 +57,7 @@ xrncal/
 │   │   ├── app-icon.ts          # The app icon's path (unpacked from asar) for the tray and window
 │   │   ├── first-run.ts         # Welcome / existing-profile settling; the one-time "still running" notice
 │   │   ├── launch-at-login.ts   # Start at sign-in: Windows login item, Linux autostart entry
+│   │   ├── unpacked-copies.ts   # Remove the unpacked copies of earlier AppImage builds
 │   │   ├── setting-effects.ts   # Settings the main process acts on (theme source, launch at login)
 │   │   ├── window-background.ts # A new window's canvas colour, in the theme about to be drawn
 │   │   ├── opened-ics-files.ts  # .ics files the OS opened xrncal with, held for the renderer
